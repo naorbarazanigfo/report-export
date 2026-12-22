@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Yearly Report - שמירה לתיקייה",
-  "version": "1.0.0",
-  "description": "מעביר דוחות שיוצאו מ-Power BI לאתר הייצוא, שם הם נשמרים בתיקייה ובשם שנבחרו.",
+  "version": "1.1.0",
+  "description": "פותח את הדוחות ב-Power BI ומעביר אותם לאתר הייצוא, שם הם נשמרים בתיקייה ובשם שנבחרו.",
   "minimum_chrome_version": "111",
   "host_permissions": [
     "https://app.powerbi.com/*",

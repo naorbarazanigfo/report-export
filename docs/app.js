@@ -112,7 +112,7 @@
         ${folder && html`<button onClick=${stop}>ביטול השמירה לתיקייה</button>`}
       </div>
       ${extension ? html`<p className="note">התוסף לכרום מחובר.</p>` : html`<details open=${Boolean(folder)}>
-        <summary>כדי לשמור לתיקייה צריך להתקין פעם אחת תוסף לכרום</summary>
+        <summary>תוסף לכרום, בהתקנה חד-פעמית: שמירה לתיקייה ופתיחת כמה דוחות בלי אישור</summary>
         <ol>
           <li><a href=${ZIP}>מורידים את הקובץ</a> ומחלצים אותו לתיקייה קבועה.</li>
           <li>פותחים בכרום את הכתובת <bdi>chrome://extensions</bdi> ומפעילים "מצב מפתח".</li>
@@ -135,6 +135,7 @@
     const [folder, setFolder] = useState(null);
     const [ready, setReady] = useState(false);
     const [extension, setExtension] = useState(false);
+    const [canOpen, setCanOpen] = useState(false); // the extension opens the tabs, so nothing is blocked
     const [done, setDone] = useState({});     // job key -> saved file name
     const pending = useRef(new Map());        // export key -> { done, base, ext, folder }
 
@@ -151,7 +152,11 @@
       async function onMessage(e) {
         if (e.source !== window || e.data?.tag !== TAG || e.data.from !== "extension") return;
         const { type, id, reportUrl, data } = e.data;
-        if (type === "ready") return setExtension(true);
+        if (type === "ready") { setExtension(true); setCanOpen(Boolean(e.data.canOpen)); return; }
+        if (type === "opened") {
+          if (!e.data.ok) say("התוסף לא הצליח לפתוח את הכרטיסיות. מרעננים את הדף ומנסים שוב.", true);
+          return;
+        }
         const key = Report.keyOf(reportUrl);
         const job = pending.current.get(key);
         if (type === "offer") return toExtension({ type: "answer", id, ok: Boolean(job) });
@@ -206,16 +211,21 @@
       if (saving && !extension) return say("כדי לשמור לתיקייה צריך להתקין את התוסף. אפשר גם לבטל את השמירה לתיקייה ולהוריד כרגיל.", true);
       if (saving && !ready) return say("צריך לאשר גישה לתיקייה לפני הייצוא.", true);
       let blocked = 0;
+      const urls = [];
       for (const job of list) {
         const url = Report.buildUrl(active, job);
-        const w = window.open(url, "_blank");
-        if (!w) { blocked++; continue; }
-        w.opener = null;
+        if (canOpen) urls.push(url);
+        else {
+          const w = window.open(url, "_blank");
+          if (!w) { blocked++; continue; }
+          w.opener = null;
+        }
         if (saving) {
           pending.current.set(Report.keyOf(url), { done: job.key, base: Report.fileBase(active, groupName, job), ext, folder });
           setDone(d => ({ ...d, [job.key]: "" }));
         }
       }
+      if (urls.length) toExtension({ type: "open", id: crypto.randomUUID(), urls });
       if (blocked) say(`הדפדפן חסם ${blocked} מתוך ${list.length} כרטיסיות. מאשרים חלונות קופצים בסמל שבשורת הכתובת, או פותחים כל דוח בכפתור שלו.`, true);
       else say(list.length === 1 ? "נפתחה כרטיסייה אחת." : `נפתחו ${list.length} כרטיסיות. ${saving ? "משאירים אותן ואת הדף הזה פתוחים עד שכל הקבצים נשמרים." : "משאירים אותן פתוחות עד סוף ההורדה."}`);
     }
@@ -257,7 +267,7 @@
           })}</tbody></table></div>`}
         <div className="row gap"><button className="primary" onClick=${() => run(jobs)}>
           ${jobs.length > 1 ? `ייצוא ${jobs.length} דוחות במקביל` : "ייצוא"}</button></div>
-        <p className="note">לפתיחת כמה דוחות יחד, פעם אחת בכל מחשב: לוחצים "ייצוא", ואז על סמל החלון החסום בקצה שורת הכתובת, בוחרים לאשר תמיד חלונות קופצים מהאתר ולוחצים "ייצוא" שוב.</p>
+        ${!canOpen && html`<p className="note">לפתיחת כמה דוחות יחד בלי התוסף, פעם אחת בכל מחשב: לוחצים "ייצוא", ואז על סמל החלון החסום בקצה שורת הכתובת, בוחרים לאשר תמיד חלונות קופצים מהאתר ולוחצים "ייצוא" שוב. עם התוסף זה קורה לבד.</p>`}
         <p className=${msg.warn ? "msg warn" : "msg"} role="status">${msg.text}</p>
       </section>
       <section>
