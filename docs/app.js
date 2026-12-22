@@ -340,7 +340,6 @@
       <h1>ייצוא Yearly Report</h1>
       <section><form onSubmit=${submit}>
         <label>קוד כניסה<input className="code" type="password" inputMode="numeric" autoComplete="off" autoFocus value=${code} onChange=${e => setCode(e.target.value)} /></label>
-        <p className="note">מזינים פעם אחת בכל מחשב.</p>
         <div className="row gap"><button className="primary" disabled=${checking || !code.trim()}>כניסה</button>
           <span className="msg warn" role="status">${error}</span></div>
       </form></section>`;
