@@ -27,7 +27,7 @@
 
 **Host permission justification:**
 
-> app.powerbi.com: opens the requested report tabs and reads the address of a report tab, to match an exported file to the user's request. paginated-reports.powerbi.com (content script): receives the exported file from the report viewer. naorbarazanigfo.github.io/report-export: hands that file to the companion site, which saves it to the folder the user chose.
+> app.powerbi.com: opens the requested report tabs, closes them once their file is saved, and reads the address of a report tab, to match an exported file to the user's request. paginated-reports.powerbi.com (content script): receives the exported file from the report viewer. naorbarazanigfo.github.io/report-export: hands that file to the companion site, which saves it to the folder the user chose.
 
 **Remote code:** No, I am not using remote code.
 

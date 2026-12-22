@@ -20,7 +20,12 @@ async function handle(message, reportUrl, reportTab) {
     if (taken && listTabs.delete(reportTab)) await chrome.tabs.remove(reportTab);
     return taken;
   }
-  if (message.type === "file") return ask(message.siteTab, { type: "file", reportUrl, data: message.data });
+  if (message.type === "file") {
+    // The site takes only files it asked for, so a tab whose file was saved is no longer needed
+    const saved = await ask(message.siteTab, { type: "file", reportUrl, data: message.data });
+    if (saved) await chrome.tabs.remove(reportTab).catch(() => {});
+    return saved;
+  }
   for (const tab of await chrome.tabs.query({ url: SITE + "*" })) {
     if (await ask(tab.id, { type: "offer", reportUrl })) return tab.id;
   }

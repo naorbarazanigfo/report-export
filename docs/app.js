@@ -80,9 +80,10 @@
 
   const TAG = "report-export";
   const ZIP = "report-export-extension.zip";
+  const WAIT = 10 * 60 * 1000; // after this a report is listed as not saved
   const toExtension = message => window.postMessage({ tag: TAG, from: "site", ...message }, location.origin);
 
-  function Target({ folder, extension, choose, example, fileName, setFileName, disabled }) {
+  function Target({ folder, extension, outdated, choose, example, fileName, setFileName, disabled }) {
     if (!Saver.supported) return html`<p className="note">שמירה אוטומטית לתיקייה עובדת רק בכרום או באדג' במחשב.</p>`;
     return html`
       <div className="row">
@@ -96,6 +97,7 @@
       </div>
       <p className="note">${disabled ? "אחרי שבוחרים קבוצה אפשר לערוך את שם הקובץ." : html`במקום <bdi>{שם}</bdi> ו-<bdi>{תאריך}</bdi> נכנסים שם הקבוצה והחודש. הקובץ יישמר בשם: <strong><bdi>${example}</bdi></strong>. דוח עם שמות מוסתרים נשמר תמיד עם קוד הקבוצה במקום השם.`}</p>
       <p className=${extension ? "note" : "msg warn"}>${extension ? "התוסף לכרום מחובר." : "התוסף לכרום לא מותקן, ובלעדיו אי אפשר לשמור אוטומטית לתיקייה."}</p>
+      ${outdated && html`<p className="msg warn">יש גרסה חדשה של התוסף, שסוגרת כל כרטיסייה אחרי השמירה. <a href=${ZIP} download>מורידים אותה</a>, מחלצים לאותה תיקייה במקום הקודמת, לוחצים על סמל הרענון של התוסף ב-<bdi>chrome://extensions</bdi> ומרעננים את הדף הזה.</p>`}
       <details key=${extension} open=${!extension}>
         <summary>איך מתקינים את התוסף (פעם אחת בכל מחשב)</summary>
         <div>
@@ -132,7 +134,10 @@
     const [listMsg, setListMsg] = useState({ text: "", warn: false });
     const note = (text, warn = false) => setListMsg({ text, warn });
     const [done, setDone] = useState({});     // job key -> saved file name
-    const pending = useRef(new Map());        // export key -> { done, base, ext, folder }
+    const pending = useRef(new Map());        // export key -> { done, base, label, ext, folder }
+    const [canClose, setCanClose] = useState(false); // this extension version closes a tab once its file is saved
+    const [busy, setBusy] = useState(false);
+    const batch = useRef({ active: new Map(), total: 0, saved: 0, failed: [] }); // progress of the current export
 
     useEffect(() => {
       if (!Saver.supported) return;
@@ -146,12 +151,14 @@
         if (type === "ready") {
           setExtension(true);
           setCanList(Boolean(e.data.groups));
+          setCanClose(Boolean(e.data.closes));
           if (e.data.groups && localStorage.getItem(LOADED) !== today()) requestGroups();
           return;
         }
         if (type === "opened") {
-          if (!e.data.ok) say("התוסף לא הצליח לפתוח את הכרטיסיות. מרעננים את הדף ומנסים שוב.", true);
-          return;
+          if (e.data.ok) return;
+          if (batch.current.active.has(id)) return settle(id, false);
+          return say("התוסף לא הצליח לפתוח את הכרטיסיות. מרעננים את הדף ומנסים שוב.", true);
         }
         if (type === "groups") {
           const found = awaiting.current ? Report.cleanGroups(e.data.groups) : [];
@@ -173,15 +180,55 @@
           const name = await Saver.save(job.folder, job.base, job.ext, blob);
           setDone(d => ({ ...d, [job.done]: name }));
           toExtension({ type: "answer", id, ok: true });
+          settle(key, true, job.label);
         } catch {
-          say(`לא ניתן לשמור את ${job.base} בתיקייה. הקובץ ירד בהורדה רגילה.`, true);
           toExtension({ type: "answer", id, ok: false });
+          settle(key, false);
         }
       }
       window.addEventListener("message", onMessage);
       toExtension({ type: "hello" });
-      return () => window.removeEventListener("message", onMessage);
+      return () => {
+        window.removeEventListener("message", onMessage);
+        batch.current.active.forEach(report => clearTimeout(report.timer));
+      };
     }, []);
+
+    // Opens all the reports at once. The extension closes each tab when its file was saved.
+    function open(reports) {
+      const b = batch.current;
+      if (!b.active.size) Object.assign(b, { total: 0, saved: 0, failed: [] });
+      for (const { key, url, label } of reports) {
+        if (b.active.has(key)) clearTimeout(b.active.get(key).timer); // asked for again, probably because its tab is stuck
+        else if (b.failed.includes(label)) b.failed = b.failed.filter(l => l !== label);
+        else b.total++;
+        b.active.set(key, { label, timer: setTimeout(() => settle(key, false), WAIT) });
+        toExtension({ type: "open", id: key, urls: [url] });
+      }
+      report();
+    }
+
+    function settle(key, ok, label) {
+      const b = batch.current;
+      const waiting = b.active.get(key);
+      if (waiting) {
+        clearTimeout(waiting.timer);
+        b.active.delete(key);
+        if (ok) b.saved++; else b.failed.push(waiting.label);
+      } else if (ok && b.failed.includes(label)) { // it was late, but it arrived
+        b.failed = b.failed.filter(l => l !== label);
+        b.saved++;
+      } else return;
+      report();
+    }
+
+    function report() {
+      const { active, total, saved, failed } = batch.current;
+      setBusy(active.size > 0);
+      if (active.size) say(`נשמרו ${saved} מתוך ${total} דוחות. משאירים את הדף הזה פתוח עד הסוף.`);
+      else if (failed.length) say(`נשמרו ${saved} מתוך ${total} דוחות. לא נשמרו בתיקייה: ${failed.join(", ")}. בודקים בכרטיסיות שנשארו פתוחות ובתיקיית ההורדות.`, true);
+      else say(total === 1 ? "הדוח נשמר." : `כל ${total} הדוחות נשמרו.`);
+    }
 
     function stopWaiting() { clearTimeout(awaiting.current); awaiting.current = 0; setLoading(false); }
 
@@ -243,23 +290,26 @@
       const target = saving ? await destination().catch(() => null) : null;
       if (saving && !target) return say("לא נבחרה תיקייה או שלא אושרה גישה אליה, ולכן לא נפתחו דוחות.", true);
       let blocked = 0;
-      const urls = [];
+      const urls = [], reports = [];
       for (const job of list) {
         const url = Report.buildUrl(active, job);
-        if (extension) urls.push(url);
-        else {
+        if (extension && !job.format.id) urls.push(url);
+        else if (!extension) {
           const w = window.open(url, "_blank");
           if (!w) { blocked++; continue; }
           w.opener = null;
         }
         if (saving && job.format.id) {
-          pending.current.set(Report.keyOf(url), { done: `${group}/${job.key}`, base: named(job), ext: job.format.ext, folder: target });
+          const key = Report.keyOf(url), label = `${named(job)} (${job.format.label})`;
+          reports.push({ key, url, label });
+          pending.current.set(key, { done: `${group}/${job.key}`, base: named(job), label, ext: job.format.ext, folder: target });
           setDone(d => ({ ...d, [`${group}/${job.key}`]: "" }));
         }
       }
       if (urls.length) toExtension({ type: "open", id: crypto.randomUUID(), urls });
+      if (reports.length) return open(reports);
       if (blocked) say(`הדפדפן חסם ${blocked} מתוך ${list.length} כרטיסיות. מאשרים חלונות קופצים בסמל שבשורת הכתובת, או פותחים כל דוח בכפתור שלו.`, true);
-      else say(list.length === 1 ? "נפתחה כרטיסייה אחת." : `נפתחו ${list.length} כרטיסיות. ${saving ? "משאירים אותן ואת הדף הזה פתוחים עד שכל הקבצים נשמרים." : "משאירים אותן פתוחות עד סוף ההורדה."}`);
+      else say(list.length === 1 ? "נפתחה כרטיסייה אחת." : `נפתחו ${list.length} כרטיסיות.${files ? " משאירים אותן פתוחות עד סוף ההורדה." : ""}`);
     }
 
     return html`
@@ -290,7 +340,7 @@
       </section>
       <section>
         <h2>יעד השמירה</h2>
-        <${Target} folder=${folder} extension=${extension} choose=${choose} disabled=${!group} fileName=${own.fileName} setFileName=${setOwn("fileName")} example=${named(jobs[0] ?? { to: Report.monthEnd(new Date().getFullYear(), new Date().getMonth() - 1), hide: "0" })} />
+        <${Target} folder=${folder} extension=${extension} outdated=${extension && !canClose} choose=${choose} disabled=${!group} fileName=${own.fileName} setFileName=${setOwn("fileName")} example=${named(jobs[0] ?? { to: Report.monthEnd(new Date().getFullYear(), new Date().getMonth() - 1), hide: "0" })} />
       </section>
       <section>
         <h2>חודשים לייצוא</h2>
@@ -304,7 +354,7 @@
               <td><bdi>${saved ? "נשמר: " + saved.replace(/\.\w+$/, "") : named(job)}</bdi></td>
               <td><button onClick=${() => run([job])}>ייצוא הדוח הזה</button></td></tr>`;
           })}</tbody></table></div>`}
-        <div className="row gap"><button className="primary" onClick=${() => run(jobs)}>
+        <div className="row gap"><button className="primary" disabled=${busy} onClick=${() => run(jobs)}>
           ${jobs.length > 1 ? `ייצוא ${jobs.length} דוחות במקביל` : "ייצוא"}</button>
           ${!extension && exporting && html`<button onClick=${() => run(jobs, true)}>הורדה רגילה, בלי תוסף</button>`}</div>
         ${!extension && html`<p className="note">בלי התוסף כרום שואל על כל קובץ בנפרד, וצריך לאשר פעם אחת פתיחה של כמה דוחות יחד: לוחצים על ההורדה הרגילה, ואז על סמל החלון החסום בקצה שורת הכתובת, בוחרים לאשר תמיד חלונות קופצים מהאתר ולוחצים שוב.</p>`}
