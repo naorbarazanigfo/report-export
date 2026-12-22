@@ -79,7 +79,7 @@
   }
 
   const TAG = "report-export";
-  const ZIP = "report-export-extension.zip?v=" + EXTENSION_VERSION;
+  const ZIP = "report-export-extension.zip";
   const WAIT = 10 * 60 * 1000; // after this a report is listed as not saved
   const toExtension = message => window.postMessage({ tag: TAG, from: "site", ...message }, location.origin);
 
@@ -95,7 +95,7 @@
         : html`<bdi>chrome://extensions</bdi> <button onClick=${copy}>העתקת הכתובת</button> ${copied}`}</span>`;
   }
 
-  function Target({ folder, extension, outdated, canOpen, choose, example, fileName, setFileName, disabled }) {
+  function Target({ folder, extension, canOpen, choose, example, fileName, setFileName, disabled }) {
     if (!Saver.supported) return html`<p className="note">שמירה אוטומטית לתיקייה עובדת רק בכרום או באדג' במחשב.</p>`;
     return html`
       <div className="row">
@@ -110,12 +110,10 @@
       <p className="note">${disabled ? "אחרי שבוחרים קבוצה אפשר לערוך את שם הקובץ." : html`במקום <bdi>{שם}</bdi> ו-<bdi>{תאריך}</bdi> נכנסים שם הקבוצה והחודש. הקובץ יישמר בשם: <strong><bdi>${example}</bdi></strong>. דוח עם שמות מוסתרים נשמר תמיד עם קוד הקבוצה במקום השם.`}</p>
       ${canOpen && html`<p><${ExtensionsPage} canOpen=${true} /></p>`}
       <p className=${extension ? "note" : "msg warn"}>${extension ? "התוסף לכרום מחובר." : "התוסף לכרום לא מותקן, ובלעדיו אי אפשר לשמור אוטומטית לתיקייה."}</p>
-      ${outdated && html`<p className="msg warn">יש גרסה חדשה של התוסף: <bdi>${EXTENSION_VERSION}</bdi>. מעדכנים לפי ההוראות למטה. <${ExtensionsPage} canOpen=${canOpen} /></p>`}
-      <details key=${extension + "/" + outdated} open=${!extension || outdated}>
-        <summary>איך מתקינים או מעדכנים את התוסף (גרסה אחרונה: <bdi>${EXTENSION_VERSION}</bdi>)</summary>
+      <details key=${extension} open=${!extension}>
+        <summary>איך מתקינים את התוסף</summary>
         <div>
-          <a className="download" href=${ZIP} download="report-export-extension.zip">הורדת התוסף, גרסה <bdi>${EXTENSION_VERSION}</bdi></a>
-          <p><strong>התקנה, פעם אחת בכל מחשב</strong></p>
+          <a className="download" href=${ZIP} download>הורדת התוסף</a>
           <ol>
             <li>לוחצים על הכפתור "הורדת התוסף".</li>
             <li>בתיקיית ההורדות לוחצים על הקובץ לחיצה ימנית, בוחרים "חלץ הכל" ומחלצים לתיקייה קבועה. לא מוחקים אותה אחרי ההתקנה.</li>
@@ -125,12 +123,6 @@
             <li>חוזרים לאתר ומרעננים. צריך להופיע כאן "התוסף לכרום מחובר".</li>
           </ol>
           <p className="note">מופיעה שגיאה שאין קובץ מניפסט? נבחרה תיקייה חיצונית מדי. נכנסים תיקייה אחת פנימה ובוחרים שוב.</p>
-          <p><strong>עדכון, כשיוצאת גרסה חדשה</strong></p>
-          <ol>
-            <li>מורידים את התוסף בכפתור שלמעלה ומחלצים אותו לאותה תיקייה, במקום הקבצים הקודמים.</li>
-            <li>בדף התוספים לוחצים על החץ העגול בכרטיס "Yearly Report" ובודקים שמופיעה גרסה <bdi>${EXTENSION_VERSION}</bdi>.</li>
-            <li>חוזרים לאתר ומרעננים.</li>
-          </ol>
         </div>
       </details>`;
   }
@@ -360,7 +352,7 @@
       </section>
       <section>
         <h2>יעד השמירה</h2>
-        <${Target} folder=${folder} extension=${extension} outdated=${extension && !canOpen} canOpen=${canOpen} choose=${choose} disabled=${!group} fileName=${own.fileName} setFileName=${setOwn("fileName")} example=${named(jobs[0] ?? { to: Report.monthEnd(new Date().getFullYear(), new Date().getMonth() - 1), hide: "0" })} />
+        <${Target} folder=${folder} extension=${extension} canOpen=${canOpen} choose=${choose} disabled=${!group} fileName=${own.fileName} setFileName=${setOwn("fileName")} example=${named(jobs[0] ?? { to: Report.monthEnd(new Date().getFullYear(), new Date().getMonth() - 1), hide: "0" })} />
       </section>
       <section>
         <h2>חודשים לייצוא</h2>
