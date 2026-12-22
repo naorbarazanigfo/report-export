@@ -90,15 +90,22 @@
         ${folder && html`<span>כל הדוחות יישמרו בתיקייה <strong><bdi>${folder.name}</bdi></strong></span>`}
       </div>
       <p className="note">שם הקובץ הוא שם הקבוצה והתאריך${example && html`, לדוגמה: <bdi>${example}</bdi>`}.</p>
-      ${extension ? html`<p className="note">התוסף לכרום מחובר.</p>` : html`
-        <p className="msg warn">התוסף לכרום לא מותקן, ובלעדיו אי אפשר לשמור אוטומטית לתיקייה. מתקינים פעם אחת בכל מחשב:</p>
-        <p><a className="download" href=${ZIP} download>הורדת התוסף</a></p>
-        <ol>
-          <li>מורידים את התוסף ומחלצים את הקובץ לתיקייה קבועה (לחיצה ימנית, "חלץ הכל"). לא מוחקים אותה אחרי ההתקנה.</li>
-          <li>פותחים בכרום את הכתובת <bdi>chrome://extensions</bdi> ומפעילים "מצב מפתח" (Developer mode).</li>
-          <li>לוחצים על הכפתור לטעינת תוסף מתיקייה (Load unpacked) ובוחרים את התיקייה <bdi>report-export-extension</bdi> שבתוכה נמצא הקובץ <bdi>manifest.json</bdi>.</li>
-          <li>מרעננים את הדף הזה.</li>
-        </ol>`}`;
+      <p className=${extension ? "note" : "msg warn"}>${extension ? "התוסף לכרום מחובר." : "התוסף לכרום לא מותקן, ובלעדיו אי אפשר לשמור אוטומטית לתיקייה."}</p>
+      <details key=${extension} open=${!extension}>
+        <summary>איך מתקינים את התוסף (פעם אחת בכל מחשב)</summary>
+        <div>
+          <a className="download" href=${ZIP} download>הורדת התוסף</a>
+          <ol>
+            <li>לוחצים על "הורדת התוסף".</li>
+            <li>בתיקיית ההורדות לוחצים על הקובץ לחיצה ימנית, בוחרים "חלץ הכל" ומחלצים לתיקייה קבועה. לא מוחקים אותה אחרי ההתקנה.</li>
+            <li>פותחים כרטיסייה חדשה בכרום, מדביקים בשורת הכתובת <bdi>chrome://extensions</bdi> ולוחצים Enter.</li>
+            <li>מפעילים את המתג "מצב מפתח" (Developer mode) בפינה העליונה.</li>
+            <li>גוררים אל הדף הזה את התיקייה הפנימית <bdi>report-export-extension</bdi>, זו שרואים בתוכה את הקובץ <bdi>manifest.json</bdi>. אפשר גם ללחוץ על "טעינת פריט Unpacked" ולבחור אותה.</li>
+            <li>חוזרים לאתר ומרעננים. צריך להופיע כאן "התוסף לכרום מחובר".</li>
+          </ol>
+          <p className="note">מופיעה שגיאה שאין קובץ מניפסט? נבחרה תיקייה חיצונית מדי. נכנסים תיקייה אחת פנימה ובוחרים שוב.</p>
+        </div>
+      </details>`;
   }
 
   function App() {
