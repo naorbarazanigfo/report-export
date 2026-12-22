@@ -39,3 +39,5 @@ legend { padding:0; font-weight:600; font-size:14px; }
 .picker li.none { cursor:default; background:none; }
 .hint { margin:12px 0 0; padding:10px 12px; border-radius:6px; background:#e3f0ed; font-size:15px; }
 .code { max-width:200px; display:block; }
+.top { justify-content:space-between; margin-bottom:16px; }
+.top h1 { margin:0; }

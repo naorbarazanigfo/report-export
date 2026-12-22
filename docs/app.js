@@ -109,7 +109,7 @@
       </details>`;
   }
 
-  function App() {
+  function App({ leave }) {
     const [saved] = useState(readSaved);
     const [form, setForm] = useState({ ...Report.DEFAULTS, ...saved.form, formats: Report.DEFAULTS.formats });
     const [groups, setGroups] = useState(() => Report.cleanGroups(saved.groups));
@@ -255,7 +255,7 @@
     }
 
     return html`
-      <h1>ייצוא Yearly Report</h1>
+      <div className="row top"><h1>ייצוא Yearly Report</h1><button onClick=${leave}>התנתקות</button></div>
       <section>
         <h2>נתוני הדוח</h2>
         <div className="grid">
@@ -308,7 +308,24 @@
     const [code, setCode] = useState("");
     const [checking, setChecking] = useState(false);
     const [error, setError] = useState("");
-    if (inside) return html`<${App} />`;
+
+    // Signing out in one tab signs out the others
+    useEffect(() => {
+      const onStorage = () => { if (!Gate.passed()) setInside(false); };
+      window.addEventListener("storage", onStorage);
+      return () => window.removeEventListener("storage", onStorage);
+    }, []);
+
+    // Also removes the client names, the settings and the chosen folder from this browser
+    function leave() {
+      Gate.leave();
+      localStorage.removeItem(KEY);
+      localStorage.removeItem(LOADED);
+      if (Saver.supported) Saver.remember(null).catch(() => {});
+      setCode(""); setChecking(false); setError(""); setInside(false);
+    }
+
+    if (inside) return html`<${App} leave=${leave} />`;
 
     async function submit(e) {
       e.preventDefault();

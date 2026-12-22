@@ -22,5 +22,6 @@ const Gate = (() => {
     localStorage.setItem(KEY, HASH);
     return true;
   }
-  return { passed, enter };
+  const leave = () => localStorage.removeItem(KEY);
+  return { passed, enter, leave };
 })();
