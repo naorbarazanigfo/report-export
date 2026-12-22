@@ -20,6 +20,46 @@
       </select></label>`;
   }
 
+  // A text box that filters the groups by any part of the name
+  function GroupPicker({ groups, value, onChange }) {
+    const [text, setText] = useState(null); // null: not typing, the chosen name is shown
+    const [at, setAt] = useState(0);
+    const list = useRef(null);
+    const chosen = groups.find(g => g.id === value)?.name ?? "";
+    const open = text !== null;
+    const names = new Map();
+    for (const g of groups) names.set(g.name, (names.get(g.name) ?? 0) + 1);
+    const words = (text ?? "").toLowerCase().split(/\s+/).filter(Boolean);
+    const found = open ? groups.filter(g => words.every(w => g.name.toLowerCase().includes(w))) : [];
+
+    useEffect(() => { list.current?.children[at]?.scrollIntoView({ block: "nearest" }); }, [at, open]);
+
+    function pick(group) { onChange(group.id); setText(null); }
+    function onKeyDown(e) {
+      if (e.key === "Escape") return setText(null);
+      if (e.key === "Enter" && open) { e.preventDefault(); if (found[at]) pick(found[at]); return; }
+      const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+      if (!step) return;
+      e.preventDefault();
+      if (!open) { setText(""); setAt(0); } else setAt(Math.max(0, Math.min(found.length - 1, at + step)));
+    }
+
+    return html`<div className="picker">
+      <label>שם קבוצה
+        <input role="combobox" aria-expanded=${open} aria-controls="group-list" aria-autocomplete="list" autoComplete="off"
+          aria-activedescendant=${open && found[at] ? "group-" + found[at].id : undefined}
+          placeholder=${open && chosen ? chosen : "מקלידים שם לקוח"} value=${text ?? chosen}
+          onFocus=${() => { setText(""); setAt(0); }} onClick=${() => { if (!open) { setText(""); setAt(0); } }}
+          onChange=${e => { setText(e.target.value); setAt(0); }}
+          onBlur=${() => setText(null)} onKeyDown=${onKeyDown} /></label>
+      ${open && html`<ul id="group-list" role="listbox" aria-label="קבוצות" ref=${list} onMouseDown=${e => e.preventDefault()}>
+        ${found.map((g, i) => html`<li key=${g.id} id=${"group-" + g.id} role="option" aria-selected=${i === at}
+          onClick=${() => pick(g)}><bdi>${g.name}</bdi>${names.get(g.name) > 1 && html` <small>${g.id}</small>`}</li>`)}
+        ${!found.length && html`<li className="none">${groups.length ? "לא נמצאה קבוצה בשם הזה" : "הרשימה עוד לא נטענה מ-Power BI"}</li>`}
+      </ul>`}
+    </div>`;
+  }
+
   function Months({ year, setYear, picked, toggle, clear }) {
     const now = new Date();
     const last = Report.monthEnd(now.getFullYear(), now.getMonth());
@@ -36,64 +76,6 @@
           return html`<button key=${end} disabled=${end > last} aria-pressed=${picked.includes(end)} onClick=${() => toggle(end)}>${name}</button>`;
         })}
       </div>`;
-  }
-
-  function ManageGroups({ groups, setGroups, select, say, startOpen }) {
-    const [name, setName] = useState("");
-    const [id, setId] = useState("");
-    const [bulk, setBulk] = useState("");
-
-    function addOne() {
-      const parsed = Report.parseId(id);
-      if (!name.trim() || !parsed) return say("צריך למלא שם, ומזהה מספרי או קישור מ-Power BI.", true);
-      setGroups(Report.merge(groups, [{ name: name.trim(), id: parsed }]));
-      select(parsed); setName(""); setId("");
-      say("הקבוצה נוספה ונבחרה.");
-    }
-    function addMany() {
-      const { found, total } = Report.parseLines(bulk);
-      setGroups(Report.merge(groups, found));
-      if (found.length === total) setBulk("");
-      say(`נוספו ${found.length} מתוך ${total} שורות.`, found.length < total);
-    }
-    function saveFile() {
-      const a = document.createElement("a");
-      a.href = URL.createObjectURL(new Blob([JSON.stringify(groups, null, 2)], { type: "application/json" }));
-      a.download = "groups.json"; a.click();
-      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-    }
-    async function loadFile(e) {
-      const file = e.target.files[0];
-      e.target.value = "";
-      if (!file) return;
-      try {
-        const found = Report.cleanGroups(JSON.parse(await file.text()));
-        setGroups(Report.merge(groups, found));
-        say(`נטענו ${found.length} קבוצות.`, !found.length);
-      } catch { say("לא ניתן לקרוא את הקובץ. צריך קובץ שנשמר מהכלי הזה.", true); }
-    }
-
-    return html`<details open=${startOpen}>
-      <summary>ניהול רשימת הקבוצות</summary>
-      <div>
-        <label className="gap">טעינת רשימה מקובץ<input type="file" accept=".json" onChange=${loadFile} /></label>
-        <div className="grid">
-          <label>שם הקבוצה<input value=${name} onChange=${e => setName(e.target.value)} /></label>
-          <label>מזהה, או קישור מ-Power BI<input dir="ltr" value=${id} onChange=${e => setId(e.target.value)} /></label>
-        </div>
-        <p className="note">איך מוצאים מזהה: מציגים דוח של הקבוצה ב-Power BI, בוחרים קובץ ואז צור קישור, ומדביקים כאן את הקישור.</p>
-        <div className="row gap"><button onClick=${addOne}>הוספה</button></div>
-        <label>הוספת כמה קבוצות יחד: שם ומזהה בכל שורה, אפשר להדביק שתי עמודות מאקסל
-          <textarea rows="4" value=${bulk} onChange=${e => setBulk(e.target.value)}></textarea></label>
-        <div className="row gap">
-          <button onClick=${addMany}>הוספת הרשימה</button>
-          <button onClick=${saveFile}>שמירת הרשימה לקובץ</button>
-        </div>
-        ${groups.length > 0 && html`<details><summary>הסרת קבוצות</summary><div className="row">${groups.map(g => html`
-          <button key=${g.id} onClick=${() => setGroups(groups.filter(x => x.id !== g.id))}>הסרת ${g.name}</button>`)}</div></details>`}
-        <p className="note">הרשימה נשמרת רק בדפדפן הזה. הקובץ כולל שמות לקוחות, ולכן אין להעלות אותו לגיט או לאתר.</p>
-      </div>
-    </details>`;
   }
 
   const TAG = "report-export";
@@ -123,7 +105,6 @@
     const [saved] = useState(readSaved);
     const [form, setForm] = useState({ ...Report.DEFAULTS, ...saved.form, fileType: Report.DEFAULTS.fileType });
     const [groups, setGroups] = useState(() => Report.cleanGroups(saved.groups));
-    const [startOpen] = useState(!groups.length);
     const [year, setYear] = useState(() => new Date().getFullYear()); // shown in the month grid
     const [picked, setPicked] = useState([]);
     const [msg, setMsg] = useState({ text: "", warn: false });
@@ -165,7 +146,7 @@
           if (!found.length) return;
           stopWaiting();
           localStorage.setItem(LOADED, today());
-          setGroups(current => Report.merge(current, found));
+          setGroups(found);
           return setListMsg({ text: `נטענו ${found.length} קבוצות מ-Power BI.`, warn: false });
         }
         const key = Report.keyOf(reportUrl);
@@ -269,7 +250,7 @@
       <section>
         <h2>נתוני הדוח</h2>
         <div className="grid">
-          <${Select} label="שם קבוצה" value=${active.group} onChange=${set("group")} options=${[["", "בחירת קבוצה"], ...groups.map(g => [g.id, g.name])]} />
+          <${GroupPicker} groups=${groups} value=${active.group} onChange=${set("group")} />
           <${Select} label="פורמט דוח" value=${form.reportFormat} onChange=${set("reportFormat")} options=${[["new", "חדש"], ["old", "ישן"]]} />
           <${Select} label="טבלה ראשית לפי" value=${form.mainTableType} onChange=${set("mainTableType")} options=${[["0", "סחיר/לא סחיר"], ["1", "בנקים"], ["2", "שם חשבון"]]} />
           <${Select} label="YTD תיקים סגורים" value=${form.showClosedPortfolios} onChange=${set("showClosedPortfolios")} options=${YES_NO} />
@@ -283,7 +264,7 @@
           <${Select} label="סוג קובץ" value=${form.fileType} onChange=${set("fileType")} options=${[["PDF", "PDF"], ["EXCELOPENXML", "Excel"], ["WORDOPENXML", "Word"], ["PPTX", "PowerPoint"], ["", "הצגה בלבד, בלי הורדה"]]} />
         </div>
         <div className="row gap">
-          <button className=${groups.length > 1 ? "" : "primary"} disabled=${loading} onClick=${loadGroups}>${groups.length > 1 ? "רענון הקבוצות מ-Power BI" : "טעינת הקבוצות מ-Power BI"}</button>
+          <button className=${groups.length ? "" : "primary"} disabled=${loading} onClick=${loadGroups}>${groups.length ? "רענון הקבוצות מ-Power BI" : "טעינת הקבוצות מ-Power BI"}</button>
           <span className=${listMsg.warn ? "msg warn" : "msg"} role="status">${listMsg.text}</span>
         </div>
       </section>
@@ -307,9 +288,6 @@
           ${!extension && ext && html`<button onClick=${() => run(jobs, true)}>הורדה רגילה, בלי תוסף</button>`}</div>
         ${!extension && html`<p className="note">בלי התוסף כרום שואל על כל קובץ בנפרד, וצריך לאשר פעם אחת פתיחה של כמה דוחות יחד: לוחצים על ההורדה הרגילה, ואז על סמל החלון החסום בקצה שורת הכתובת, בוחרים לאשר תמיד חלונות קופצים מהאתר ולוחצים שוב.</p>`}
         <p className=${msg.warn ? "msg warn" : "msg"} data-main role="status">${msg.text}</p>
-      </section>
-      <section>
-        <${ManageGroups} groups=${groups} setGroups=${setGroups} select=${set("group")} say=${say} startOpen=${startOpen} />
       </section>`;
   }
 

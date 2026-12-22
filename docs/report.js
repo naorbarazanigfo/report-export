@@ -66,35 +66,13 @@ const Report = (() => {
     return "";
   }
 
-  // Accepts a bare numeric id or a Power BI link that contains rp:groupName
-  function parseId(text) {
-    const t = String(text ?? "").trim();
-    if (/^\d+$/.test(t)) return t;
-    try {
-      const v = new URL(t).searchParams.get("rp:groupName");
-      return /^\d+$/.test(v) ? v : "";
-    } catch { return ""; }
-  }
-
-  // One group per line: name, then id (tab, comma or spaces between them)
-  function parseLines(text) {
-    const lines = text.split(/\r?\n/).filter(l => l.trim());
-    const found = lines.map(l => l.match(/^(.*\S)[\s,;]+(\d+)\s*$/)).filter(Boolean)
-      .map(m => ({ name: m[1].replace(/[,;]+$/, "").trim(), id: m[2] })).filter(g => g.name);
-    return { found, total: lines.length };
-  }
-
-  // Saved data and files can hold anything: keep only rows with a name and a numeric id
+  // Saved data and Power BI can hold anything: keep only rows with a name and a numeric id
   function cleanGroups(rows) {
     return (Array.isArray(rows) ? rows : [])
-      .map(g => ({ name: String(g?.name ?? "").trim(), id: parseId(g?.id) })).filter(g => g.name && g.id);
+      .map(g => ({ name: String(g?.name ?? "").trim(), id: String(g?.id ?? "").trim() }))
+      .filter(g => g.name && /^\d+$/.test(g.id))
+      .sort((a, b) => a.name.localeCompare(b.name, "he"));
   }
 
-  // Later lists win when the same id appears twice
-  function merge(...lists) {
-    const byId = new Map(lists.flat().map(g => [g.id, g]));
-    return [...byId.values()].sort((a, b) => a.name.localeCompare(b.name, "he"));
-  }
-
-  return { REPORT: URL_BASE, DEFAULTS, monthEnd, dates, jobs, buildUrl, fileBase, keyOf, EXTENSIONS, problem, parseId, parseLines, cleanGroups, merge };
+  return { REPORT: URL_BASE, DEFAULTS, monthEnd, dates, jobs, buildUrl, fileBase, keyOf, EXTENSIONS, problem, cleanGroups };
 })();

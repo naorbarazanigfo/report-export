@@ -32,3 +32,8 @@ legend { padding:0; font-weight:600; font-size:14px; }
 .check { display:inline-flex; align-items:center; gap:6px; margin:12px 0 0 16px; font-weight:400; font-size:16px; }
 .check input { width:18px; height:18px; margin:0; }
 .download { display:inline-block; padding:8px 14px; border-radius:5px; background:var(--accent); color:#fff; font-weight:600; text-decoration:none; }
+.picker { position:relative; }
+.picker ul { position:absolute; z-index:2; top:100%; right:0; left:0; margin:4px 0 0; padding:4px; list-style:none; max-height:300px; overflow-y:auto; background:#fff; border:1px solid #8a9391; border-radius:5px; box-shadow:0 4px 14px rgb(0 0 0 / .15); }
+.picker li { padding:7px 10px; border-radius:4px; cursor:pointer; }
+.picker li[aria-selected="true"], .picker li:hover { background:#e3f0ed; }
+.picker li.none { cursor:default; background:none; }
