@@ -83,7 +83,19 @@
   const WAIT = 10 * 60 * 1000; // after this a report is listed as not saved
   const toExtension = message => window.postMessage({ tag: TAG, from: "site", ...message }, location.origin);
 
-  function Target({ folder, extension, outdated, choose, example, fileName, setFileName, disabled }) {
+  // Chrome does not let a site link to its extensions page: the extension opens it, or the address is copied
+  function ExtensionsPage({ canOpen }) {
+    const [copied, setCopied] = useState("");
+    async function copy() {
+      try { await navigator.clipboard.writeText("chrome://extensions"); setCopied("הכתובת הועתקה. מדביקים אותה בשורת הכתובת של כרטיסייה חדשה."); }
+      catch { setCopied("מקלידים את הכתובת בשורת הכתובת של כרטיסייה חדשה."); }
+    }
+    return html`<span className="page">
+      ${canOpen ? html`<button onClick=${() => toExtension({ type: "manage" })}>פתיחת דף התוספים</button>`
+        : html`<bdi>chrome://extensions</bdi> <button onClick=${copy}>העתקת הכתובת</button> ${copied}`}</span>`;
+  }
+
+  function Target({ folder, extension, outdated, canOpen, choose, example, fileName, setFileName, disabled }) {
     if (!Saver.supported) return html`<p className="note">שמירה אוטומטית לתיקייה עובדת רק בכרום או באדג' במחשב.</p>`;
     return html`
       <div className="row">
@@ -96,8 +108,9 @@
         ${fileName !== undefined && fileName !== Report.FILE_NAME && html`<button onClick=${() => setFileName(undefined)}>חזרה לברירת המחדל</button>`}
       </div>
       <p className="note">${disabled ? "אחרי שבוחרים קבוצה אפשר לערוך את שם הקובץ." : html`במקום <bdi>{שם}</bdi> ו-<bdi>{תאריך}</bdi> נכנסים שם הקבוצה והחודש. הקובץ יישמר בשם: <strong><bdi>${example}</bdi></strong>. דוח עם שמות מוסתרים נשמר תמיד עם קוד הקבוצה במקום השם.`}</p>
+      ${canOpen && html`<p><${ExtensionsPage} canOpen=${true} /></p>`}
       <p className=${extension ? "note" : "msg warn"}>${extension ? "התוסף לכרום מחובר." : "התוסף לכרום לא מותקן, ובלעדיו אי אפשר לשמור אוטומטית לתיקייה."}</p>
-      ${outdated && html`<p className="msg warn">יש גרסה חדשה של התוסף, שסוגרת כל כרטיסייה אחרי השמירה. <a href=${ZIP} download>מורידים אותה</a>, מחלצים לאותה תיקייה במקום הקודמת, לוחצים על סמל הרענון של התוסף ב-<bdi>chrome://extensions</bdi> ומרעננים את הדף הזה.</p>`}
+      ${outdated && html`<p className="msg warn">יש גרסה חדשה של התוסף, שסוגרת כל כרטיסייה אחרי השמירה. <a href=${ZIP} download>מורידים אותה</a>, מחלצים לאותה תיקייה במקום הקודמת, לוחצים על סמל הרענון של התוסף בדף התוספים ומרעננים את הדף הזה. <${ExtensionsPage} canOpen=${canOpen} /></p>`}
       <details key=${extension} open=${!extension}>
         <summary>איך מתקינים את התוסף (פעם אחת בכל מחשב)</summary>
         <div>
@@ -105,7 +118,7 @@
           <ol>
             <li>לוחצים על "הורדת התוסף".</li>
             <li>בתיקיית ההורדות לוחצים על הקובץ לחיצה ימנית, בוחרים "חלץ הכל" ומחלצים לתיקייה קבועה. לא מוחקים אותה אחרי ההתקנה.</li>
-            <li>פותחים כרטיסייה חדשה בכרום, מדביקים בשורת הכתובת <bdi>chrome://extensions</bdi> ולוחצים Enter.</li>
+            <li>פותחים את דף התוספים של כרום: <${ExtensionsPage} canOpen=${canOpen} /></li>
             <li>מפעילים את המתג "מצב מפתח" (Developer mode) בפינה העליונה.</li>
             <li>גוררים אל הדף הזה את התיקייה הפנימית <bdi>report-export-extension</bdi>, זו שרואים בתוכה את הקובץ <bdi>manifest.json</bdi>. אפשר גם ללחוץ על "טעינת פריט Unpacked" ולבחור אותה.</li>
             <li>חוזרים לאתר ומרעננים. צריך להופיע כאן "התוסף לכרום מחובר".</li>
@@ -136,6 +149,7 @@
     const [done, setDone] = useState({});     // job key -> saved file name
     const pending = useRef(new Map());        // export key -> { done, base, label, ext, folder }
     const [canClose, setCanClose] = useState(false); // this extension version closes a tab once its file is saved
+    const [canOpen, setCanOpen] = useState(false);   // this extension version can open the extensions page
     const [busy, setBusy] = useState(false);
     const batch = useRef({ active: new Map(), total: 0, saved: 0, failed: [] }); // progress of the current export
 
@@ -152,6 +166,7 @@
           setExtension(true);
           setCanList(Boolean(e.data.groups));
           setCanClose(Boolean(e.data.closes));
+          setCanOpen(Boolean(e.data.manage));
           if (e.data.groups && localStorage.getItem(LOADED) !== today()) requestGroups();
           return;
         }
@@ -340,7 +355,7 @@
       </section>
       <section>
         <h2>יעד השמירה</h2>
-        <${Target} folder=${folder} extension=${extension} outdated=${extension && !canClose} choose=${choose} disabled=${!group} fileName=${own.fileName} setFileName=${setOwn("fileName")} example=${named(jobs[0] ?? { to: Report.monthEnd(new Date().getFullYear(), new Date().getMonth() - 1), hide: "0" })} />
+        <${Target} folder=${folder} extension=${extension} outdated=${extension && !canClose} canOpen=${canOpen} choose=${choose} disabled=${!group} fileName=${own.fileName} setFileName=${setOwn("fileName")} example=${named(jobs[0] ?? { to: Report.monthEnd(new Date().getFullYear(), new Date().getMonth() - 1), hide: "0" })} />
       </section>
       <section>
         <h2>חודשים לייצוא</h2>

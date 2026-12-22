@@ -23,8 +23,9 @@
 
   window.addEventListener("message", e => {
     if (e.source !== window || e.data?.tag !== TAG || e.data.from !== "site") return;
-    if (e.data.type === "hello") post({ type: "ready", groups: true, closes: true });
+    if (e.data.type === "hello") post({ type: "ready", groups: true, closes: true, manage: true });
     if (e.data.type === "open") open(e.data);
+    if (e.data.type === "manage") chrome.runtime.sendMessage({ type: "manage" }).catch(() => {});
     if (e.data.type === "answer") waiting.get(e.data.id)?.(Boolean(e.data.ok));
   });
 })();

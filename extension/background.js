@@ -48,6 +48,10 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
     openReports(message.urls, sender.tab, message.forList === true).then(respond, () => respond(false));
     return true;
   }
+  if (message.type === "manage") { // a site cannot link to this page, an extension can open it
+    if (sender.tab?.url?.startsWith(SITE)) chrome.tabs.create({ url: "chrome://extensions/?id=" + chrome.runtime.id });
+    return false;
+  }
   const reportUrl = sender.tab?.url;
   if (!reportUrl?.startsWith("https://app.powerbi.com/")) return false;
   handle(message, reportUrl, sender.tab.id).then(respond, () => respond(false));
