@@ -9,7 +9,17 @@ async function ask(tabId, message) {
   catch { return false; } // a site tab opened before the extension was installed
 }
 
-async function handle(message, reportUrl) {
+const listTabs = new Set(); // tabs opened only to read the group list
+
+async function handle(message, reportUrl, reportTab) {
+  if (message.type === "groups") {
+    let taken = false;
+    for (const tab of await chrome.tabs.query({ url: SITE + "*" })) {
+      if (await ask(tab.id, { type: "groups", groups: message.groups })) taken = true;
+    }
+    if (taken && listTabs.delete(reportTab)) await chrome.tabs.remove(reportTab);
+    return taken;
+  }
   if (message.type === "file") return ask(message.siteTab, { type: "file", reportUrl, data: message.data });
   for (const tab of await chrome.tabs.query({ url: SITE + "*" })) {
     if (await ask(tab.id, { type: "offer", reportUrl })) return tab.id;
@@ -18,20 +28,23 @@ async function handle(message, reportUrl) {
 }
 
 // Tabs opened by an extension are not subject to the popup blocker
-async function openReports(urls, tab) {
+async function openReports(urls, tab, forList) {
   if (!Array.isArray(urls) || !urls.every(u => typeof u === "string" && u.startsWith(REPORTS))) return false;
-  for (const url of urls) await chrome.tabs.create({ url, active: false, openerTabId: tab.id });
+  for (const url of urls) {
+    const opened = await chrome.tabs.create({ url, active: false, openerTabId: tab.id });
+    if (forList) listTabs.add(opened.id);
+  }
   return true;
 }
 
 chrome.runtime.onMessage.addListener((message, sender, respond) => {
   if (message.type === "open") {
     if (!sender.tab?.url?.startsWith(SITE)) return false;
-    openReports(message.urls, sender.tab).then(respond, () => respond(false));
+    openReports(message.urls, sender.tab, message.forList === true).then(respond, () => respond(false));
     return true;
   }
   const reportUrl = sender.tab?.url;
   if (!reportUrl?.startsWith("https://app.powerbi.com/")) return false;
-  handle(message, reportUrl).then(respond, () => respond(false));
+  handle(message, reportUrl, sender.tab.id).then(respond, () => respond(false));
   return true;
 });

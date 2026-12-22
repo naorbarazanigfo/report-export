@@ -130,6 +130,11 @@
 
     const [folder, setFolder] = useState(null);
     const [extension, setExtension] = useState(false);
+    const [canList, setCanList] = useState(false);   // this extension version can read the group list
+    const awaiting = useRef(0);                      // timer while the group list is loading
+    const [loading, setLoading] = useState(false);
+    const [listMsg, setListMsg] = useState({ text: "", warn: false });
+    const note = (text, warn = false) => setListMsg({ text, warn });
     const [done, setDone] = useState({});     // job key -> saved file name
     const pending = useRef(new Map());        // export key -> { done, base, ext, folder }
 
@@ -142,10 +147,18 @@
       async function onMessage(e) {
         if (e.source !== window || e.data?.tag !== TAG || e.data.from !== "extension") return;
         const { type, id, reportUrl, data } = e.data;
-        if (type === "ready") return setExtension(true);
+        if (type === "ready") { setExtension(true); setCanList(Boolean(e.data.groups)); return; }
         if (type === "opened") {
           if (!e.data.ok) say("התוסף לא הצליח לפתוח את הכרטיסיות. מרעננים את הדף ומנסים שוב.", true);
           return;
+        }
+        if (type === "groups") {
+          const found = awaiting.current ? Report.cleanGroups(e.data.groups) : [];
+          toExtension({ type: "answer", id, ok: found.length > 0 });
+          if (!found.length) return;
+          stopWaiting();
+          setGroups(current => Report.merge(current, found));
+          return setListMsg({ text: `נטענו ${found.length} קבוצות מ-Power BI.`, warn: false });
         }
         const key = Report.keyOf(reportUrl);
         const job = pending.current.get(key);
@@ -167,6 +180,21 @@
       toExtension({ type: "hello" });
       return () => window.removeEventListener("message", onMessage);
     }, []);
+
+    function stopWaiting() { clearTimeout(awaiting.current); awaiting.current = 0; setLoading(false); }
+
+    // Opens the report without values in the background, where the extension reads the group list
+    function loadGroups() {
+      if (!extension) return note("כדי לטעון את הקבוצות צריך להתקין את התוסף, לפי השלבים תחת יעד השמירה.", true);
+      if (!canList) return note("צריך לעדכן את התוסף: פותחים chrome://extensions, לוחצים על סמל הרענון בכרטיס שלו ומרעננים את הדף הזה.", true);
+      awaiting.current = setTimeout(() => {
+        stopWaiting();
+        note("הרשימה לא הגיעה. בודקים בכרטיסייה שנפתחה שאתם מחוברים ל-Power BI, ומנסים שוב.", true);
+      }, 60000);
+      setLoading(true);
+      toExtension({ type: "open", id: crypto.randomUUID(), urls: [Report.REPORT], forList: true });
+      note("טוען את רשימת הקבוצות מ-Power BI.");
+    }
 
     async function choose() {
       let handle;
@@ -241,6 +269,10 @@
           ${form.fromMode === "fixed" && html`<label>תאריך אחר (סוף חודש)<input type="date" value=${form.fixedDate} onChange=${e => set("fixedDate")(e.target.value)} /></label>`}
           <${Select} label="סוג קובץ" value=${form.fileType} onChange=${set("fileType")} options=${[["PDF", "PDF"], ["EXCELOPENXML", "Excel"], ["WORDOPENXML", "Word"], ["PPTX", "PowerPoint"], ["", "הצגה בלבד, בלי הורדה"]]} />
         </div>
+        <div className="row gap">
+          <button className=${groups.length > 1 ? "" : "primary"} disabled=${loading} onClick=${loadGroups}>${groups.length > 1 ? "רענון הקבוצות מ-Power BI" : "טעינת הקבוצות מ-Power BI"}</button>
+          <span className=${listMsg.warn ? "msg warn" : "msg"} role="status">${listMsg.text}</span>
+        </div>
       </section>
       <section>
         <h2>יעד השמירה</h2>
@@ -261,7 +293,7 @@
           ${jobs.length > 1 ? `ייצוא ${jobs.length} דוחות במקביל` : "ייצוא"}</button>
           ${!extension && ext && html`<button onClick=${() => run(jobs, true)}>הורדה רגילה, בלי תוסף</button>`}</div>
         ${!extension && html`<p className="note">בלי התוסף כרום שואל על כל קובץ בנפרד, וצריך לאשר פעם אחת פתיחה של כמה דוחות יחד: לוחצים על ההורדה הרגילה, ואז על סמל החלון החסום בקצה שורת הכתובת, בוחרים לאשר תמיד חלונות קופצים מהאתר ולוחצים שוב.</p>`}
-        <p className=${msg.warn ? "msg warn" : "msg"} role="status">${msg.text}</p>
+        <p className=${msg.warn ? "msg warn" : "msg"} data-main role="status">${msg.text}</p>
       </section>
       <section>
         <${ManageGroups} groups=${groups} setGroups=${setGroups} select=${set("group")} say=${say} startOpen=${startOpen} />

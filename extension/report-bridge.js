@@ -19,8 +19,12 @@
   }
 
   window.addEventListener("message", async e => {
-    if (e.source !== window || e.data?.tag !== TAG || e.data.type !== "file") return;
+    if (e.source !== window || e.data?.tag !== TAG || !["file", "groups"].includes(e.data.type)) return;
     e.stopImmediatePropagation();
+    if (e.data.type === "groups") {
+      chrome.runtime.sendMessage({ type: "groups", groups: e.data.groups }).catch(() => {});
+      return;
+    }
     let saved = false;
     try { saved = Boolean(await deliver(e.data.blob)); } catch (error) { console.warn("report-export:", error); }
     window.postMessage({ tag: TAG, type: "done", id: e.data.id, saved }, location.origin);

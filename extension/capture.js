@@ -42,6 +42,21 @@
     window.postMessage({ tag: TAG, type: "file", id, blob }, location.origin);
   };
 
+  // The viewer parses the report's parameters from JSON. Pick the group list out of them.
+  const parse = JSON.parse;
+  JSON.parse = function (...args) {
+    const result = parse.apply(this, args);
+    try {
+      const list = result?.parametersList;
+      const values = Array.isArray(list) && list.find(p => p?.name === "groupName")?.validValues;
+      if (values?.length) {
+        const groups = values.map(v => ({ name: String(v.label ?? ""), id: String(v.value ?? "") }));
+        window.postMessage({ tag: TAG, type: "groups", groups }, location.origin);
+      }
+    } catch { /* never break the viewer */ }
+    return result;
+  };
+
   window.addEventListener("message", e => {
     if (e.source !== window || e.data?.tag !== TAG || e.data.type !== "done") return;
     e.stopImmediatePropagation();

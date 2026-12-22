@@ -96,5 +96,5 @@ const Report = (() => {
     return [...byId.values()].sort((a, b) => a.name.localeCompare(b.name, "he"));
   }
 
-  return { DEFAULTS, monthEnd, dates, jobs, buildUrl, fileBase, keyOf, EXTENSIONS, problem, parseId, parseLines, cleanGroups, merge };
+  return { REPORT: URL_BASE, DEFAULTS, monthEnd, dates, jobs, buildUrl, fileBase, keyOf, EXTENSIONS, problem, parseId, parseLines, cleanGroups, merge };
 })();
