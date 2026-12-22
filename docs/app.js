@@ -83,17 +83,8 @@
   const WAIT = 10 * 60 * 1000; // after this a report is listed as not saved
   const toExtension = message => window.postMessage({ tag: TAG, from: "site", ...message }, location.origin);
 
-  // Chrome does not let a site link to its extensions page: the extension opens it, or the address is copied
-  function ExtensionsPage({ canOpen }) {
-    const [copied, setCopied] = useState("");
-    async function copy() {
-      try { await navigator.clipboard.writeText("chrome://extensions"); setCopied("הכתובת הועתקה. מדביקים אותה בשורת הכתובת של כרטיסייה חדשה."); }
-      catch { setCopied("מקלידים את הכתובת בשורת הכתובת של כרטיסייה חדשה."); }
-    }
-    return html`<span className="page">
-      ${canOpen ? html`<button onClick=${() => toExtension({ type: "manage" })}>פתיחת דף התוספים</button>`
-        : html`<bdi>chrome://extensions</bdi> <button onClick=${copy}>העתקת הכתובת</button> ${copied}`}</span>`;
-  }
+  // Chrome does not let a site open its extensions page, so the installed extension does it
+  const openExtensionsPage = () => toExtension({ type: "manage" });
 
   function Target({ folder, extension, canOpen, choose, example, fileName, setFileName, disabled }) {
     if (!Saver.supported) return html`<p className="note">שמירה אוטומטית לתיקייה עובדת רק בכרום או באדג' במחשב.</p>`;
@@ -108,7 +99,7 @@
         ${fileName !== undefined && fileName !== Report.FILE_NAME && html`<button onClick=${() => setFileName(undefined)}>חזרה לברירת המחדל</button>`}
       </div>
       <p className="note">${disabled ? "אחרי שבוחרים קבוצה אפשר לערוך את שם הקובץ." : html`במקום <bdi>{שם}</bdi> ו-<bdi>{תאריך}</bdi> נכנסים שם הקבוצה והחודש. הקובץ יישמר בשם: <strong><bdi>${example}</bdi></strong>. דוח עם שמות מוסתרים נשמר תמיד עם קוד הקבוצה במקום השם.`}</p>
-      ${canOpen && html`<p><${ExtensionsPage} canOpen=${true} /></p>`}
+      ${canOpen && html`<p><button onClick=${openExtensionsPage}>פתיחת דף התוספים</button></p>`}
       <p className=${extension ? "note" : "msg warn"}>${extension ? "התוסף לכרום מחובר." : "התוסף לכרום לא מותקן, ובלעדיו אי אפשר לשמור אוטומטית לתיקייה."}</p>
       <details key=${extension} open=${!extension}>
         <summary>איך מתקינים את התוסף</summary>
@@ -117,7 +108,7 @@
           <ol>
             <li>לוחצים על הכפתור "הורדת התוסף".</li>
             <li>בתיקיית ההורדות לוחצים על הקובץ לחיצה ימנית, בוחרים "חלץ הכל" ומחלצים לתיקייה קבועה. לא מוחקים אותה אחרי ההתקנה.</li>
-            <li>פותחים את דף התוספים של כרום: <${ExtensionsPage} canOpen=${canOpen} /></li>
+            <li>לוחצים על סמל הפאזל בסרגל של כרום, ליד שורת הכתובת, ובוחרים "ניהול תוספים".</li>
             <li>מפעילים את המתג "מצב מפתח" (Developer mode) בפינה העליונה.</li>
             <li>גוררים אל הדף הזה את התיקייה הפנימית <bdi>report-export-extension</bdi>, זו שרואים בתוכה את הקובץ <bdi>manifest.json</bdi>. אפשר גם ללחוץ על "טעינת פריט Unpacked" ולבחור אותה.</li>
             <li>חוזרים לאתר ומרעננים. צריך להופיע כאן "התוסף לכרום מחובר".</li>
@@ -246,7 +237,7 @@
 
     function loadGroups() {
       if (!extension) return note("כדי לטעון את הקבוצות צריך להתקין את התוסף, לפי השלבים תחת יעד השמירה.", true);
-      if (!canList) return note("צריך לעדכן את התוסף: פותחים chrome://extensions, לוחצים על סמל הרענון בכרטיס שלו ומרעננים את הדף הזה.", true);
+      if (!canList) return note("צריך לעדכן את התוסף: מורידים ומתקינים אותו שוב, לפי השלבים תחת יעד השמירה.", true);
       requestGroups();
     }
 
