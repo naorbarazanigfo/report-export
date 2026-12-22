@@ -1,6 +1,6 @@
 "use strict";
 (() => {
-  const { useState, useEffect } = React;
+  const { useState, useEffect, useRef } = React;
   const html = htm.bind(React.createElement);
   const KEY = "yearly-report-exporter";
   const MONTHS = ["ינואר","פברואר","מרץ","אפריל","מאי","יוני","יולי","אוגוסט","ספטמבר","אוקטובר","נובמבר","דצמבר"];
@@ -18,9 +18,8 @@
       </select></label>`;
   }
 
-  function Months({ picked, toggle, clear }) {
+  function Months({ year, setYear, picked, toggle, clear }) {
     const now = new Date();
-    const [year, setYear] = useState(now.getFullYear());
     const last = Report.monthEnd(now.getFullYear(), now.getMonth());
     return html`
       <div className="row">
@@ -95,15 +94,97 @@
     </details>`;
   }
 
+  const TAG = "report-export";
+  const ZIP = "https://github.com/naorbarazanigfo/report-export/archive/refs/heads/main.zip";
+  const toExtension = message => window.postMessage({ tag: TAG, from: "site", ...message }, location.origin);
+
+  function SaveSettings({ form, set, folder, ready, extension, choose, approve, stop, example }) {
+    if (!Saver.supported) return html`<p className="note">שמירה לתיקייה קבועה עובדת רק בכרום או באדג' במחשב.</p>`;
+    return html`
+      <div className="grid">
+        <label>שם הקובץ (ריק: שם הקבוצה)<input value=${form.fileName} onChange=${e => set("fileName")(e.target.value)} /></label>
+      </div>
+      <p className="note">${example ? html`לדוגמה: <bdi>${example}</bdi>` : "לשם מתווספים החודש והשנה, למשל 11-26."}</p>
+      <div className="row gap">
+        <button onClick=${choose}>${folder ? "החלפת תיקייה" : "בחירת תיקייה"}</button>
+        ${folder && html`<span>תיקייה: <strong><bdi>${folder.name}</bdi></strong></span>`}
+        ${folder && !ready && html`<button className="primary" onClick=${approve}>אישור גישה לתיקייה</button>`}
+        ${folder && html`<button onClick=${stop}>ביטול השמירה לתיקייה</button>`}
+      </div>
+      ${extension ? html`<p className="note">התוסף לכרום מחובר.</p>` : html`<details open=${Boolean(folder)}>
+        <summary>כדי לשמור לתיקייה צריך להתקין פעם אחת תוסף לכרום</summary>
+        <ol>
+          <li><a href=${ZIP}>מורידים את הקובץ</a> ומחלצים אותו לתיקייה קבועה.</li>
+          <li>פותחים בכרום את הכתובת <bdi>chrome://extensions</bdi> ומפעילים "מצב מפתח".</li>
+          <li>לוחצים "טעינת פריט unpacked" ובוחרים את התיקייה <bdi>extension</bdi> מתוך מה שחולץ.</li>
+          <li>מרעננים את הדף הזה.</li>
+        </ol></details>`}`;
+  }
+
   function App() {
     const [saved] = useState(readSaved);
     const [form, setForm] = useState({ ...Report.DEFAULTS, ...saved.form });
     const [groups, setGroups] = useState(() => Report.cleanGroups(saved.groups));
     const [startOpen] = useState(!groups.length);
+    const [year, setYear] = useState(() => new Date().getFullYear()); // shown in the month grid
     const [picked, setPicked] = useState([]);
     const [msg, setMsg] = useState({ text: "", warn: false });
     const say = (text, warn = false) => setMsg({ text, warn });
     const set = key => value => { setForm(f => ({ ...f, [key]: value })); say(""); };
+
+    const [folder, setFolder] = useState(null);
+    const [ready, setReady] = useState(false);
+    const [extension, setExtension] = useState(false);
+    const [done, setDone] = useState({});     // month end -> saved file name
+    const pending = useRef(new Map());        // export key -> { to, base, ext, folder }
+
+    useEffect(() => {
+      if (!Saver.supported) return;
+      Saver.recall().then(async handle => {
+        if (!handle) return;
+        setFolder(handle);
+        setReady(await Saver.allowed(handle));
+      }).catch(() => {});
+    }, []);
+
+    useEffect(() => {
+      async function onMessage(e) {
+        if (e.source !== window || e.data?.tag !== TAG || e.data.from !== "extension") return;
+        const { type, id, reportUrl, data } = e.data;
+        if (type === "ready") return setExtension(true);
+        const key = Report.keyOf(reportUrl);
+        const job = pending.current.get(key);
+        if (type === "offer") return toExtension({ type: "answer", id, ok: Boolean(job) });
+        if (type !== "file") return;
+        if (!job) return toExtension({ type: "answer", id, ok: false });
+        pending.current.delete(key);
+        try {
+          const blob = await (await fetch(data)).blob();
+          const name = await Saver.save(job.folder, job.base, job.ext, blob);
+          setDone(d => ({ ...d, [job.to]: name }));
+          toExtension({ type: "answer", id, ok: true });
+        } catch {
+          say(`לא ניתן לשמור את ${job.base} בתיקייה. הקובץ ירד בהורדה רגילה.`, true);
+          toExtension({ type: "answer", id, ok: false });
+        }
+      }
+      window.addEventListener("message", onMessage);
+      toExtension({ type: "hello" });
+      return () => window.removeEventListener("message", onMessage);
+    }, []);
+
+    async function choose() {
+      let handle;
+      try { handle = await Saver.pick(); } catch { return; } // the user closed the picker
+      setFolder(handle); setReady(true); say("");
+      Saver.remember(handle).catch(() => {});
+    }
+    async function approve() {
+      const ok = await Saver.allow(folder).catch(() => false);
+      setReady(ok);
+      say(ok ? "" : "אין גישה לתיקייה. אפשר לאשר שוב או לבחור תיקייה אחרת.", !ok);
+    }
+    function stop() { setFolder(null); setReady(false); say(""); Saver.forget().catch(() => {}); }
 
     useEffect(() => {
       try { localStorage.setItem(KEY, JSON.stringify({ groups, form })); }
@@ -113,18 +194,30 @@
     // A remembered group that is no longer listed must not be exported silently
     const active = { ...form, group: groups.some(g => g.id === form.group) ? form.group : "" };
     const months = [...picked].sort();
+    const groupName = groups.find(g => g.id === active.group)?.name ?? "";
+    const ext = Report.EXTENSIONS[form.fileType];
+    const named = to => ext && (form.fileName.trim() || groupName) ? Report.fileBase(form, groupName, to) : "";
     const toggle = end => { setPicked(p => p.includes(end) ? p.filter(x => x !== end) : [...p, end]); say(""); };
 
     function run(list) {
       const bad = Report.problem(active, list);
       if (bad) return say(bad, true);
+      const saving = Boolean(folder && ext);
+      if (saving && !extension) return say("כדי לשמור לתיקייה צריך להתקין את התוסף. אפשר גם לבטל את השמירה לתיקייה ולהוריד כרגיל.", true);
+      if (saving && !ready) return say("צריך לאשר גישה לתיקייה לפני הייצוא.", true);
       let blocked = 0;
       for (const to of list) {
-        const w = window.open(Report.buildUrl(active, to), "_blank");
-        if (w) w.opener = null; else blocked++;
+        const url = Report.buildUrl(active, to);
+        const w = window.open(url, "_blank");
+        if (!w) { blocked++; continue; }
+        w.opener = null;
+        if (saving) {
+          pending.current.set(Report.keyOf(url), { to, base: Report.fileBase(active, groupName, to), ext, folder });
+          setDone(d => ({ ...d, [to]: "" }));
+        }
       }
       if (blocked) say(`הדפדפן חסם ${blocked} מתוך ${list.length} כרטיסיות. מאשרים חלונות קופצים בסמל שבשורת הכתובת, או פותחים כל חודש בכפתור שלו.`, true);
-      else say(list.length === 1 ? "נפתחה כרטיסייה אחת." : `נפתחו ${list.length} כרטיסיות. משאירים אותן פתוחות עד סוף ההורדה.`);
+      else say(list.length === 1 ? "נפתחה כרטיסייה אחת." : `נפתחו ${list.length} כרטיסיות. ${saving ? "משאירים אותן ואת הדף הזה פתוחים עד שכל הקבצים נשמרים." : "משאירים אותן פתוחות עד סוף ההורדה."}`);
     }
 
     return html`
@@ -138,19 +231,25 @@
           <${Select} label="YTD תיקים סגורים" value=${form.showClosedPortfolios} onChange=${set("showClosedPortfolios")} options=${YES_NO} />
           <${Select} label="הסתרת שמות" value=${form.hideGroupNames} onChange=${set("hideGroupNames")} options=${YES_NO} />
           <${Select} label="בדיקת נתונים" value=${form.qa} onChange=${set("qa")} options=${YES_NO} />
-          <${Select} label="מתאריך" value=${form.fromMode} onChange=${set("fromMode")} options=${[["year", "סוף השנה הקודמת"], ["month", "סוף החודש הקודם"], ["fixed", "תאריך קבוע"]]} />
-          ${form.fromMode === "fixed" && html`<label>תאריך קבוע (סוף חודש)<input type="date" value=${form.fixedDate} onChange=${e => set("fixedDate")(e.target.value)} /></label>`}
+          <${Select} label="מתאריך" value=${form.fromMode} onChange=${set("fromMode")} options=${[["year", `31/12/${String(year - 1).slice(2)}`], ["month", "סוף החודש הקודם"], ["fixed", "תאריך אחר"]]} />
+          ${form.fromMode === "fixed" && html`<label>תאריך אחר (סוף חודש)<input type="date" value=${form.fixedDate} onChange=${e => set("fixedDate")(e.target.value)} /></label>`}
           <${Select} label="סוג קובץ" value=${form.fileType} onChange=${set("fileType")} options=${[["PDF", "PDF"], ["EXCELOPENXML", "Excel"], ["WORDOPENXML", "Word"], ["PPTX", "PowerPoint"], ["", "הצגה בלבד, בלי הורדה"]]} />
         </div>
       </section>
       <section>
+        <h2>שמירה לתיקייה</h2>
+        <${SaveSettings} form=${form} set=${set} folder=${folder} ready=${ready} extension=${extension}
+          choose=${choose} approve=${approve} stop=${stop} example=${named(months[0] ?? Report.monthEnd(new Date().getFullYear(), new Date().getMonth() - 1))} />
+      </section>
+      <section>
         <h2>חודשים לייצוא</h2>
-        <${Months} picked=${picked} toggle=${toggle} clear=${() => { setPicked([]); say(""); }} />
+        <${Months} year=${year} setYear=${setYear} picked=${picked} toggle=${toggle} clear=${() => { setPicked([]); say(""); }} />
         ${months.length > 0 && html`<div className="scroll"><table>
-          <thead><tr><th>מתאריך</th><th>עד תאריך</th><th>יתרות חודש קודם</th><th></th></tr></thead>
+          <thead><tr><th>מתאריך</th><th>עד תאריך</th><th>יתרות חודש קודם</th>${folder && html`<th>קובץ</th>`}<th></th></tr></thead>
           <tbody>${months.map(to => {
             const d = Report.dates(form, to);
             return html`<tr key=${to}><td>${show(d.from)}</td><td>${show(d.to)}</td><td>${show(d.prev)}</td>
+              ${folder && html`<td><bdi>${done[to] ? "נשמר: " + done[to].replace(/\.\w+$/, "") : named(to)}</bdi></td>`}
               <td><button onClick=${() => run([to])}>ייצוא החודש הזה</button></td></tr>`;
           })}</tbody></table></div>`}
         <div className="row gap"><button className="primary" onClick=${() => run(months)}>

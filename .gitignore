@@ -1,5 +1,6 @@
 # Client names and downloaded reports must never be committed
 *.json
+!extension/manifest.json
 *.pdf
 *.xlsx
 *.docx

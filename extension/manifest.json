@@ -1,0 +1,32 @@
+{
+  "manifest_version": 3,
+  "name": "Yearly Report - שמירה לתיקייה",
+  "version": "1.0.0",
+  "description": "מעביר דוחות שיוצאו מ-Power BI לאתר הייצוא, שם הם נשמרים בתיקייה ובשם שנבחרו.",
+  "minimum_chrome_version": "111",
+  "host_permissions": [
+    "https://app.powerbi.com/*",
+    "https://naorbarazanigfo.github.io/report-export/*"
+  ],
+  "background": { "service_worker": "background.js" },
+  "content_scripts": [
+    {
+      "matches": ["https://paginated-reports.powerbi.com/*"],
+      "js": ["capture.js"],
+      "world": "MAIN",
+      "all_frames": true,
+      "run_at": "document_start"
+    },
+    {
+      "matches": ["https://paginated-reports.powerbi.com/*"],
+      "js": ["report-bridge.js"],
+      "all_frames": true,
+      "run_at": "document_start"
+    },
+    {
+      "matches": ["https://naorbarazanigfo.github.io/report-export/*"],
+      "js": ["site-bridge.js"],
+      "run_at": "document_start"
+    }
+  ]
+}

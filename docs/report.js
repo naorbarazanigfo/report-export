@@ -4,7 +4,7 @@ const Report = (() => {
   const URL_BASE = "https://app.powerbi.com/groups/me/rdlreports/554fe2af-e124-430b-a889-23c1c6d9676a";
   const DEFAULTS = {
     group: "", reportFormat: "new", mainTableType: "0", showClosedPortfolios: "1",
-    hideGroupNames: "0", qa: "0", fromMode: "year", fixedDate: "", fileType: "PDF",
+    hideGroupNames: "0", qa: "0", fromMode: "year", fixedDate: "", fileType: "PDF", fileName: "",
   };
   const pad = n => String(n).padStart(2, "0");
 
@@ -29,6 +29,21 @@ const Report = (() => {
     ];
     if (form.fileType) params.push(["rdl:format", form.fileType]);
     return URL_BASE + "?" + params.map(([k, v]) => k + "=" + encodeURIComponent(v)).join("&");
+  }
+
+  const EXTENSIONS = { PDF: "pdf", EXCELOPENXML: "xlsx", WORDOPENXML: "docx", PPTX: "pptx" };
+
+  // "name 11-26" for November 2026, without characters Windows does not allow
+  function fileBase(form, groupName, to) {
+    const [y, m] = to.split("-");
+    const name = (form.fileName.trim() || groupName).replace(/[<>:"/\\|?*\u0000-\u001f]/g, "-").trim();
+    return `${name} ${m}-${y.slice(2)}`;
+  }
+
+  // Identifies an export by its report parameters. Power BI adds others of its own to the address.
+  function keyOf(url) {
+    const params = [...new URL(url).searchParams].filter(([k]) => k.startsWith("rp:") || k === "rdl:format");
+    return JSON.stringify(params.sort(([a], [b]) => a < b ? -1 : 1));
   }
 
   function problem(form, months) {
@@ -73,5 +88,5 @@ const Report = (() => {
     return [...byId.values()].sort((a, b) => a.name.localeCompare(b.name, "he"));
   }
 
-  return { DEFAULTS, monthEnd, dates, buildUrl, problem, parseId, parseLines, cleanGroups, merge };
+  return { DEFAULTS, monthEnd, dates, buildUrl, fileBase, keyOf, EXTENSIONS, problem, parseId, parseLines, cleanGroups, merge };
 })();
