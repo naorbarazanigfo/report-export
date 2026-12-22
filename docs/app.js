@@ -98,27 +98,22 @@
   const ZIP = "https://github.com/naorbarazanigfo/report-export/archive/refs/heads/main.zip";
   const toExtension = message => window.postMessage({ tag: TAG, from: "site", ...message }, location.origin);
 
-  function SaveSettings({ form, set, folder, ready, extension, choose, approve, stop, example }) {
-    if (!Saver.supported) return html`<p className="note">שמירה לתיקייה קבועה עובדת רק בכרום או באדג' במחשב.</p>`;
+  function Target({ folder, extension, choose, example }) {
+    if (!Saver.supported) return html`<p className="note">שמירה אוטומטית לתיקייה עובדת רק בכרום או באדג' במחשב.</p>`;
     return html`
-      <div className="grid">
-        <label>שם הקובץ (ריק: שם הקבוצה)<input value=${form.fileName} onChange=${e => set("fileName")(e.target.value)} /></label>
+      <div className="row">
+        <button className=${folder ? "" : "primary"} onClick=${choose}>${folder ? "החלפת תיקייה" : "בחירת תיקיית יעד"}</button>
+        ${folder && html`<span>כל הדוחות יישמרו בתיקייה <strong><bdi>${folder.name}</bdi></strong></span>`}
       </div>
-      <p className="note">${example ? html`לדוגמה: <bdi>${example}</bdi>` : "לשם מתווספים החודש והשנה, למשל 11-26."}</p>
-      <div className="row gap">
-        <button onClick=${choose}>${folder ? "החלפת תיקייה" : "בחירת תיקייה"}</button>
-        ${folder && html`<span>תיקייה: <strong><bdi>${folder.name}</bdi></strong></span>`}
-        ${folder && !ready && html`<button className="primary" onClick=${approve}>אישור גישה לתיקייה</button>`}
-        ${folder && html`<button onClick=${stop}>ביטול השמירה לתיקייה</button>`}
-      </div>
-      ${extension ? html`<p className="note">התוסף לכרום מחובר.</p>` : html`<details open=${Boolean(folder)}>
-        <summary>תוסף לכרום, בהתקנה חד-פעמית: שמירה לתיקייה ופתיחת כמה דוחות בלי אישור</summary>
+      <p className="note">שם הקובץ הוא שם הקבוצה והתאריך${example && html`, לדוגמה: <bdi>${example}</bdi>`}.</p>
+      ${extension ? html`<p className="note">התוסף לכרום מחובר.</p>` : html`
+        <p className="msg warn">התוסף לכרום לא מותקן, ובלעדיו אי אפשר לשמור אוטומטית לתיקייה. מתקינים פעם אחת:</p>
         <ol>
           <li><a href=${ZIP}>מורידים את הקובץ</a> ומחלצים אותו לתיקייה קבועה.</li>
-          <li>פותחים בכרום את הכתובת <bdi>chrome://extensions</bdi> ומפעילים "מצב מפתח".</li>
-          <li>לוחצים "טעינת פריט unpacked" ובוחרים את התיקייה <bdi>extension</bdi> מתוך מה שחולץ.</li>
+          <li>פותחים בכרום את הכתובת <bdi>chrome://extensions</bdi> ומפעילים "מצב מפתח" (Developer mode).</li>
+          <li>לוחצים על הכפתור לטעינת תוסף מתיקייה (Load unpacked) ובוחרים את התיקייה <bdi>extension</bdi> מתוך מה שחולץ.</li>
           <li>מרעננים את הדף הזה.</li>
-        </ol></details>`}`;
+        </ol>`}`;
   }
 
   function App() {
@@ -133,26 +128,20 @@
     const set = key => value => { setForm(f => ({ ...f, [key]: value })); say(""); };
 
     const [folder, setFolder] = useState(null);
-    const [ready, setReady] = useState(false);
     const [extension, setExtension] = useState(false);
-    const [canOpen, setCanOpen] = useState(false); // the extension opens the tabs, so nothing is blocked
     const [done, setDone] = useState({});     // job key -> saved file name
     const pending = useRef(new Map());        // export key -> { done, base, ext, folder }
 
     useEffect(() => {
       if (!Saver.supported) return;
-      Saver.recall().then(async handle => {
-        if (!handle) return;
-        setFolder(handle);
-        setReady(await Saver.allowed(handle));
-      }).catch(() => {});
+      Saver.recall().then(handle => handle && setFolder(handle)).catch(() => {});
     }, []);
 
     useEffect(() => {
       async function onMessage(e) {
         if (e.source !== window || e.data?.tag !== TAG || e.data.from !== "extension") return;
         const { type, id, reportUrl, data } = e.data;
-        if (type === "ready") { setExtension(true); setCanOpen(Boolean(e.data.canOpen)); return; }
+        if (type === "ready") return setExtension(true);
         if (type === "opened") {
           if (!e.data.ok) say("התוסף לא הצליח לפתוח את הכרטיסיות. מרעננים את הדף ומנסים שוב.", true);
           return;
@@ -180,16 +169,18 @@
 
     async function choose() {
       let handle;
-      try { handle = await Saver.pick(); } catch { return; } // the user closed the picker
-      setFolder(handle); setReady(true); say("");
+      try { handle = await Saver.pick(); } catch { return null; } // the user closed the picker
+      setFolder(handle); say("");
       Saver.remember(handle).catch(() => {});
+      return handle;
     }
-    async function approve() {
-      const ok = await Saver.allow(folder).catch(() => false);
-      setReady(ok);
-      say(ok ? "" : "אין גישה לתיקייה. אפשר לאשר שוב או לבחור תיקייה אחרת.", !ok);
+
+    // The destination is settled before any report opens. Returns null when there is none.
+    async function destination() {
+      if (!folder) return choose();
+      if (await Saver.allowed(folder) || await Saver.allow(folder)) return folder;
+      return null;
     }
-    function stop() { setFolder(null); setReady(false); say(""); Saver.forget().catch(() => {}); }
 
     useEffect(() => {
       try { localStorage.setItem(KEY, JSON.stringify({ groups, form })); }
@@ -201,27 +192,28 @@
     const jobs = Report.jobs(form, picked);
     const groupName = groups.find(g => g.id === active.group)?.name ?? "";
     const ext = Report.EXTENSIONS[form.fileType];
-    const named = job => ext && (form.fileName.trim() || groupName) ? Report.fileBase(form, groupName, job) : "";
+    const named = job => groupName ? Report.fileBase(groupName, job) : "";
     const toggle = end => { setPicked(p => p.includes(end) ? p.filter(x => x !== end) : [...p, end]); say(""); };
 
-    function run(list) {
+    async function run(list, plain = false) {
       const bad = Report.problem(active, list.map(j => j.to));
       if (bad) return say(bad, true);
-      const saving = Boolean(folder && ext);
-      if (saving && !extension) return say("כדי לשמור לתיקייה צריך להתקין את התוסף. אפשר גם לבטל את השמירה לתיקייה ולהוריד כרגיל.", true);
-      if (saving && !ready) return say("צריך לאשר גישה לתיקייה לפני הייצוא.", true);
+      if (ext && !extension && !plain) return say("כדי לשמור אוטומטית לתיקייה צריך להתקין את התוסף, לפי השלבים תחת יעד השמירה.", true);
+      const saving = Boolean(ext && extension);
+      const target = saving ? await destination().catch(() => null) : null;
+      if (saving && !target) return say("לא נבחרה תיקייה או שלא אושרה גישה אליה, ולכן לא נפתחו דוחות.", true);
       let blocked = 0;
       const urls = [];
       for (const job of list) {
         const url = Report.buildUrl(active, job);
-        if (canOpen) urls.push(url);
+        if (extension) urls.push(url);
         else {
           const w = window.open(url, "_blank");
           if (!w) { blocked++; continue; }
           w.opener = null;
         }
         if (saving) {
-          pending.current.set(Report.keyOf(url), { done: job.key, base: Report.fileBase(active, groupName, job), ext, folder });
+          pending.current.set(Report.keyOf(url), { done: job.key, base: Report.fileBase(groupName, job), ext, folder: target });
           setDone(d => ({ ...d, [job.key]: "" }));
         }
       }
@@ -250,24 +242,24 @@
         </div>
       </section>
       <section>
-        <h2>שמירה לתיקייה</h2>
-        <${SaveSettings} form=${form} set=${set} folder=${folder} ready=${ready} extension=${extension}
-          choose=${choose} approve=${approve} stop=${stop} example=${named(jobs[0] ?? { to: Report.monthEnd(new Date().getFullYear(), new Date().getMonth() - 1), hide: "0" })} />
+        <h2>יעד השמירה</h2>
+        <${Target} folder=${folder} extension=${extension} choose=${choose} example=${named(jobs[0] ?? { to: Report.monthEnd(new Date().getFullYear(), new Date().getMonth() - 1), hide: "0" })} />
       </section>
       <section>
         <h2>חודשים לייצוא</h2>
         <${Months} year=${year} setYear=${setYear} picked=${picked} toggle=${toggle} clear=${() => { setPicked([]); say(""); }} />
         ${jobs.length > 0 && html`<div className="scroll"><table>
-          <thead><tr><th>מתאריך</th><th>עד תאריך</th><th>יתרות חודש קודם</th><th>שמות</th>${folder && html`<th>קובץ</th>`}<th></th></tr></thead>
+          <thead><tr><th>מתאריך</th><th>עד תאריך</th><th>יתרות חודש קודם</th><th>שמות</th><th>שם הקובץ</th><th></th></tr></thead>
           <tbody>${jobs.map(job => {
             const d = Report.dates(form, job.to);
             return html`<tr key=${job.key}><td>${show(d.from)}</td><td>${show(d.to)}</td><td>${show(d.prev)}</td><td>${job.hide === "1" ? "מוסתרים" : "מוצגים"}</td>
-              ${folder && html`<td><bdi>${done[job.key] ? "נשמר: " + done[job.key].replace(/\.\w+$/, "") : named(job)}</bdi></td>`}
+              <td><bdi>${done[job.key] ? "נשמר: " + done[job.key].replace(/\.\w+$/, "") : named(job)}</bdi></td>
               <td><button onClick=${() => run([job])}>ייצוא הדוח הזה</button></td></tr>`;
           })}</tbody></table></div>`}
         <div className="row gap"><button className="primary" onClick=${() => run(jobs)}>
-          ${jobs.length > 1 ? `ייצוא ${jobs.length} דוחות במקביל` : "ייצוא"}</button></div>
-        ${!canOpen && html`<p className="note">לפתיחת כמה דוחות יחד בלי התוסף, פעם אחת בכל מחשב: לוחצים "ייצוא", ואז על סמל החלון החסום בקצה שורת הכתובת, בוחרים לאשר תמיד חלונות קופצים מהאתר ולוחצים "ייצוא" שוב. עם התוסף זה קורה לבד.</p>`}
+          ${jobs.length > 1 ? `ייצוא ${jobs.length} דוחות במקביל` : "ייצוא"}</button>
+          ${!extension && ext && html`<button onClick=${() => run(jobs, true)}>הורדה רגילה, בלי תוסף</button>`}</div>
+        ${!extension && html`<p className="note">בלי התוסף כרום שואל על כל קובץ בנפרד, וצריך לאשר פעם אחת פתיחה של כמה דוחות יחד: לוחצים על ההורדה הרגילה, ואז על סמל החלון החסום בקצה שורת הכתובת, בוחרים לאשר תמיד חלונות קופצים מהאתר ולוחצים שוב.</p>`}
         <p className=${msg.warn ? "msg warn" : "msg"} role="status">${msg.text}</p>
       </section>
       <section>

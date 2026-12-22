@@ -17,7 +17,6 @@ const Saver = (() => {
   }
   const remember = handle => store("readwrite", s => s.put(handle, "folder"));
   const recall = () => store("readonly", s => s.get("folder"));
-  const forget = () => store("readwrite", s => s.delete("folder"));
 
   const allowed = async handle => await handle.queryPermission({ mode: "readwrite" }) === "granted";
   const allow = async handle => await handle.requestPermission({ mode: "readwrite" }) === "granted";
@@ -56,5 +55,5 @@ const Saver = (() => {
     return result;
   }
 
-  return { supported, remember, recall, forget, allowed, allow, pick, save };
+  return { supported, remember, recall, allowed, allow, pick, save };
 })();

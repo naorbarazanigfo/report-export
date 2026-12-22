@@ -23,7 +23,7 @@
 
   window.addEventListener("message", e => {
     if (e.source !== window || e.data?.tag !== TAG || e.data.from !== "site") return;
-    if (e.data.type === "hello") post({ type: "ready", canOpen: true });
+    if (e.data.type === "hello") post({ type: "ready" });
     if (e.data.type === "open") open(e.data);
     if (e.data.type === "answer") waiting.get(e.data.id)?.(Boolean(e.data.ok));
   });

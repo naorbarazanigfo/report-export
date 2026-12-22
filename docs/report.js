@@ -4,7 +4,7 @@ const Report = (() => {
   const URL_BASE = "https://app.powerbi.com/groups/me/rdlreports/554fe2af-e124-430b-a889-23c1c6d9676a";
   const DEFAULTS = {
     group: "", reportFormat: "new", mainTableType: "0", showClosedPortfolios: "1",
-    showNames: true, hideNames: false, qa: "0", fromMode: "year", fixedDate: "", fileType: "PDF", fileName: "",
+    showNames: true, hideNames: false, qa: "0", fromMode: "year", fixedDate: "", fileType: "PDF",
   };
   const pad = n => String(n).padStart(2, "0");
 
@@ -41,9 +41,9 @@ const Report = (() => {
   const EXTENSIONS = { PDF: "pdf", EXCELOPENXML: "xlsx", WORDOPENXML: "docx", PPTX: "pptx" };
 
   // "name 11-26" for November 2026, without characters Windows does not allow
-  function fileBase(form, groupName, { to, hide }) {
+  function fileBase(groupName, { to, hide }) {
     const [y, m] = to.split("-");
-    const name = (form.fileName.trim() || groupName).replace(/[<>:"/\\|?*\u0000-\u001f]/g, "-").trim();
+    const name = groupName.replace(/[<>:"/\\|?*\u0000-\u001f]/g, "-").trim();
     return `${name} ${m}-${y.slice(2)}${hide === "1" ? " ללא שמות" : ""}`;
   }
 
