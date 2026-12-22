@@ -123,7 +123,7 @@
 
   function App() {
     const [saved] = useState(readSaved);
-    const [form, setForm] = useState({ ...Report.DEFAULTS, ...saved.form });
+    const [form, setForm] = useState({ ...Report.DEFAULTS, ...saved.form, fileType: Report.DEFAULTS.fileType });
     const [groups, setGroups] = useState(() => Report.cleanGroups(saved.groups));
     const [startOpen] = useState(!groups.length);
     const [year, setYear] = useState(() => new Date().getFullYear()); // shown in the month grid
@@ -135,8 +135,8 @@
     const [folder, setFolder] = useState(null);
     const [ready, setReady] = useState(false);
     const [extension, setExtension] = useState(false);
-    const [done, setDone] = useState({});     // month end -> saved file name
-    const pending = useRef(new Map());        // export key -> { to, base, ext, folder }
+    const [done, setDone] = useState({});     // job key -> saved file name
+    const pending = useRef(new Map());        // export key -> { done, base, ext, folder }
 
     useEffect(() => {
       if (!Saver.supported) return;
@@ -161,7 +161,7 @@
         try {
           const blob = await (await fetch(data)).blob();
           const name = await Saver.save(job.folder, job.base, job.ext, blob);
-          setDone(d => ({ ...d, [job.to]: name }));
+          setDone(d => ({ ...d, [job.done]: name }));
           toExtension({ type: "answer", id, ok: true });
         } catch {
           say(`לא ניתן לשמור את ${job.base} בתיקייה. הקובץ ירד בהורדה רגילה.`, true);
@@ -193,30 +193,30 @@
 
     // A remembered group that is no longer listed must not be exported silently
     const active = { ...form, group: groups.some(g => g.id === form.group) ? form.group : "" };
-    const months = [...picked].sort();
+    const jobs = Report.jobs(form, picked);
     const groupName = groups.find(g => g.id === active.group)?.name ?? "";
     const ext = Report.EXTENSIONS[form.fileType];
-    const named = to => ext && (form.fileName.trim() || groupName) ? Report.fileBase(form, groupName, to) : "";
+    const named = job => ext && (form.fileName.trim() || groupName) ? Report.fileBase(form, groupName, job) : "";
     const toggle = end => { setPicked(p => p.includes(end) ? p.filter(x => x !== end) : [...p, end]); say(""); };
 
     function run(list) {
-      const bad = Report.problem(active, list);
+      const bad = Report.problem(active, list.map(j => j.to));
       if (bad) return say(bad, true);
       const saving = Boolean(folder && ext);
       if (saving && !extension) return say("כדי לשמור לתיקייה צריך להתקין את התוסף. אפשר גם לבטל את השמירה לתיקייה ולהוריד כרגיל.", true);
       if (saving && !ready) return say("צריך לאשר גישה לתיקייה לפני הייצוא.", true);
       let blocked = 0;
-      for (const to of list) {
-        const url = Report.buildUrl(active, to);
+      for (const job of list) {
+        const url = Report.buildUrl(active, job);
         const w = window.open(url, "_blank");
         if (!w) { blocked++; continue; }
         w.opener = null;
         if (saving) {
-          pending.current.set(Report.keyOf(url), { to, base: Report.fileBase(active, groupName, to), ext, folder });
-          setDone(d => ({ ...d, [to]: "" }));
+          pending.current.set(Report.keyOf(url), { done: job.key, base: Report.fileBase(active, groupName, job), ext, folder });
+          setDone(d => ({ ...d, [job.key]: "" }));
         }
       }
-      if (blocked) say(`הדפדפן חסם ${blocked} מתוך ${list.length} כרטיסיות. מאשרים חלונות קופצים בסמל שבשורת הכתובת, או פותחים כל חודש בכפתור שלו.`, true);
+      if (blocked) say(`הדפדפן חסם ${blocked} מתוך ${list.length} כרטיסיות. מאשרים חלונות קופצים בסמל שבשורת הכתובת, או פותחים כל דוח בכפתור שלו.`, true);
       else say(list.length === 1 ? "נפתחה כרטיסייה אחת." : `נפתחו ${list.length} כרטיסיות. ${saving ? "משאירים אותן ואת הדף הזה פתוחים עד שכל הקבצים נשמרים." : "משאירים אותן פתוחות עד סוף ההורדה."}`);
     }
 
@@ -229,7 +229,10 @@
           <${Select} label="פורמט דוח" value=${form.reportFormat} onChange=${set("reportFormat")} options=${[["new", "חדש"], ["old", "ישן"]]} />
           <${Select} label="טבלה ראשית לפי" value=${form.mainTableType} onChange=${set("mainTableType")} options=${[["0", "סחיר/לא סחיר"], ["1", "בנקים"], ["2", "שם חשבון"]]} />
           <${Select} label="YTD תיקים סגורים" value=${form.showClosedPortfolios} onChange=${set("showClosedPortfolios")} options=${YES_NO} />
-          <${Select} label="הסתרת שמות" value=${form.hideGroupNames} onChange=${set("hideGroupNames")} options=${YES_NO} />
+          <fieldset><legend>הסתרת שמות</legend>
+            <label className="check"><input type="checkbox" checked=${form.showNames} onChange=${e => set("showNames")(e.target.checked)} />עם שמות</label>
+            <label className="check"><input type="checkbox" checked=${form.hideNames} onChange=${e => set("hideNames")(e.target.checked)} />שמות מוסתרים</label>
+          </fieldset>
           <${Select} label="בדיקת נתונים" value=${form.qa} onChange=${set("qa")} options=${YES_NO} />
           <${Select} label="מתאריך" value=${form.fromMode} onChange=${set("fromMode")} options=${[["year", `31/12/${String(year - 1).slice(2)}`], ["month", "סוף החודש הקודם"], ["fixed", "תאריך אחר"]]} />
           ${form.fromMode === "fixed" && html`<label>תאריך אחר (סוף חודש)<input type="date" value=${form.fixedDate} onChange=${e => set("fixedDate")(e.target.value)} /></label>`}
@@ -239,22 +242,22 @@
       <section>
         <h2>שמירה לתיקייה</h2>
         <${SaveSettings} form=${form} set=${set} folder=${folder} ready=${ready} extension=${extension}
-          choose=${choose} approve=${approve} stop=${stop} example=${named(months[0] ?? Report.monthEnd(new Date().getFullYear(), new Date().getMonth() - 1))} />
+          choose=${choose} approve=${approve} stop=${stop} example=${named(jobs[0] ?? { to: Report.monthEnd(new Date().getFullYear(), new Date().getMonth() - 1), hide: "0" })} />
       </section>
       <section>
         <h2>חודשים לייצוא</h2>
         <${Months} year=${year} setYear=${setYear} picked=${picked} toggle=${toggle} clear=${() => { setPicked([]); say(""); }} />
-        ${months.length > 0 && html`<div className="scroll"><table>
-          <thead><tr><th>מתאריך</th><th>עד תאריך</th><th>יתרות חודש קודם</th>${folder && html`<th>קובץ</th>`}<th></th></tr></thead>
-          <tbody>${months.map(to => {
-            const d = Report.dates(form, to);
-            return html`<tr key=${to}><td>${show(d.from)}</td><td>${show(d.to)}</td><td>${show(d.prev)}</td>
-              ${folder && html`<td><bdi>${done[to] ? "נשמר: " + done[to].replace(/\.\w+$/, "") : named(to)}</bdi></td>`}
-              <td><button onClick=${() => run([to])}>ייצוא החודש הזה</button></td></tr>`;
+        ${jobs.length > 0 && html`<div className="scroll"><table>
+          <thead><tr><th>מתאריך</th><th>עד תאריך</th><th>יתרות חודש קודם</th><th>שמות</th>${folder && html`<th>קובץ</th>`}<th></th></tr></thead>
+          <tbody>${jobs.map(job => {
+            const d = Report.dates(form, job.to);
+            return html`<tr key=${job.key}><td>${show(d.from)}</td><td>${show(d.to)}</td><td>${show(d.prev)}</td><td>${job.hide === "1" ? "מוסתרים" : "מוצגים"}</td>
+              ${folder && html`<td><bdi>${done[job.key] ? "נשמר: " + done[job.key].replace(/\.\w+$/, "") : named(job)}</bdi></td>`}
+              <td><button onClick=${() => run([job])}>ייצוא הדוח הזה</button></td></tr>`;
           })}</tbody></table></div>`}
-        <div className="row gap"><button className="primary" onClick=${() => run(months)}>
-          ${months.length > 1 ? `ייצוא ${months.length} חודשים במקביל` : "ייצוא"}</button></div>
-        <p className="note">לפתיחת כמה חודשים יחד, פעם אחת בכל מחשב: לוחצים "ייצוא", ואז על סמל החלון החסום בקצה שורת הכתובת, בוחרים לאשר תמיד חלונות קופצים מהאתר ולוחצים "ייצוא" שוב.</p>
+        <div className="row gap"><button className="primary" onClick=${() => run(jobs)}>
+          ${jobs.length > 1 ? `ייצוא ${jobs.length} דוחות במקביל` : "ייצוא"}</button></div>
+        <p className="note">לפתיחת כמה דוחות יחד, פעם אחת בכל מחשב: לוחצים "ייצוא", ואז על סמל החלון החסום בקצה שורת הכתובת, בוחרים לאשר תמיד חלונות קופצים מהאתר ולוחצים "ייצוא" שוב.</p>
         <p className=${msg.warn ? "msg warn" : "msg"} role="status">${msg.text}</p>
       </section>
       <section>

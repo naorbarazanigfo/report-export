@@ -4,7 +4,7 @@ const Report = (() => {
   const URL_BASE = "https://app.powerbi.com/groups/me/rdlreports/554fe2af-e124-430b-a889-23c1c6d9676a";
   const DEFAULTS = {
     group: "", reportFormat: "new", mainTableType: "0", showClosedPortfolios: "1",
-    hideGroupNames: "0", qa: "0", fromMode: "year", fixedDate: "", fileType: "PDF", fileName: "",
+    showNames: true, hideNames: false, qa: "0", fromMode: "year", fixedDate: "", fileType: "PDF", fileName: "",
   };
   const pad = n => String(n).padStart(2, "0");
 
@@ -21,11 +21,18 @@ const Report = (() => {
     return { from, to, prev };
   }
 
-  function buildUrl(form, to) {
+  // One report per month and per version: names shown, names hidden, or both
+  function jobs(form, months) {
+    const versions = [form.showNames && "0", form.hideNames && "1"].filter(Boolean);
+    return [...months].sort().flatMap(to => versions.map(hide => ({ to, hide, key: `${to}/${hide}` })));
+  }
+
+  function buildUrl(form, { to, hide }) {
     const d = dates(form, to);
     const params = [
       ["rp:groupName", form.group], ["rp:from_date", d.from], ["rp:to_date", d.to], ["rp:prevMonthDate", d.prev],
-      ...["qa", "showClosedPortfolios", "reportFormat", "mainTableType", "hideGroupNames"].map(k => ["rp:" + k, form[k]]),
+      ...["qa", "showClosedPortfolios", "reportFormat", "mainTableType"].map(k => ["rp:" + k, form[k]]),
+      ["rp:hideGroupNames", hide],
     ];
     if (form.fileType) params.push(["rdl:format", form.fileType]);
     return URL_BASE + "?" + params.map(([k, v]) => k + "=" + encodeURIComponent(v)).join("&");
@@ -34,10 +41,10 @@ const Report = (() => {
   const EXTENSIONS = { PDF: "pdf", EXCELOPENXML: "xlsx", WORDOPENXML: "docx", PPTX: "pptx" };
 
   // "name 11-26" for November 2026, without characters Windows does not allow
-  function fileBase(form, groupName, to) {
+  function fileBase(form, groupName, { to, hide }) {
     const [y, m] = to.split("-");
     const name = (form.fileName.trim() || groupName).replace(/[<>:"/\\|?*\u0000-\u001f]/g, "-").trim();
-    return `${name} ${m}-${y.slice(2)}`;
+    return `${name} ${m}-${y.slice(2)}${hide === "1" ? " ללא שמות" : ""}`;
   }
 
   // Identifies an export by its report parameters. Power BI adds others of its own to the address.
@@ -48,6 +55,7 @@ const Report = (() => {
 
   function problem(form, months) {
     if (!form.group) return "צריך לבחור קבוצה. אם היא לא ברשימה, מוסיפים אותה למטה.";
+    if (!form.showNames && !form.hideNames) return "צריך לסמן לפחות גרסה אחת: עם שמות או שמות מוסתרים.";
     if (!months.length) return "צריך לבחור לפחות חודש אחד.";
     if (form.fromMode === "fixed") {
       if (!form.fixedDate) return "צריך לבחור תאריך התחלה.";
@@ -88,5 +96,5 @@ const Report = (() => {
     return [...byId.values()].sort((a, b) => a.name.localeCompare(b.name, "he"));
   }
 
-  return { DEFAULTS, monthEnd, dates, buildUrl, fileBase, keyOf, EXTENSIONS, problem, parseId, parseLines, cleanGroups, merge };
+  return { DEFAULTS, monthEnd, dates, jobs, buildUrl, fileBase, keyOf, EXTENSIONS, problem, parseId, parseLines, cleanGroups, merge };
 })();
