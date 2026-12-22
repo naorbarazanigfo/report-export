@@ -89,6 +89,7 @@
         <button className=${folder ? "" : "primary"} onClick=${choose}>${folder ? "החלפת תיקייה" : "בחירת תיקיית יעד"}</button>
         ${folder && html`<span>כל הדוחות יישמרו בתיקייה <strong><bdi>${folder.name}</bdi></strong></span>`}
       </div>
+      <p className="hint">אחרי הבחירה כרום ישאל אם לאפשר לאתר לערוך קבצים בתיקייה. זה רק כדי לשמור בה את הדוחות, אז לוחצים <strong>"זה בסדר"</strong>.</p>
       <p className="note">שם הקובץ הוא שם הקבוצה והתאריך${example && html`, לדוגמה: <bdi>${example}</bdi>`}.</p>
       <p className=${extension ? "note" : "msg warn"}>${extension ? "התוסף לכרום מחובר." : "התוסף לכרום לא מותקן, ובלעדיו אי אפשר לשמור אוטומטית לתיקייה."}</p>
       <details key=${extension} open=${!extension}>

@@ -37,3 +37,4 @@ legend { padding:0; font-weight:600; font-size:14px; }
 .picker li { padding:7px 10px; border-radius:4px; cursor:pointer; }
 .picker li[aria-selected="true"], .picker li:hover { background:#e3f0ed; }
 .picker li.none { cursor:default; background:none; }
+.hint { margin:12px 0 0; padding:10px 12px; border-radius:6px; background:#e3f0ed; font-size:15px; }
