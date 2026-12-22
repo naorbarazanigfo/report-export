@@ -95,7 +95,7 @@
   }
 
   const TAG = "report-export";
-  const ZIP = "https://github.com/naorbarazanigfo/report-export/archive/refs/heads/main.zip";
+  const ZIP = "report-export-extension.zip";
   const toExtension = message => window.postMessage({ tag: TAG, from: "site", ...message }, location.origin);
 
   function Target({ folder, extension, choose, example }) {
@@ -107,11 +107,12 @@
       </div>
       <p className="note">שם הקובץ הוא שם הקבוצה והתאריך${example && html`, לדוגמה: <bdi>${example}</bdi>`}.</p>
       ${extension ? html`<p className="note">התוסף לכרום מחובר.</p>` : html`
-        <p className="msg warn">התוסף לכרום לא מותקן, ובלעדיו אי אפשר לשמור אוטומטית לתיקייה. מתקינים פעם אחת:</p>
+        <p className="msg warn">התוסף לכרום לא מותקן, ובלעדיו אי אפשר לשמור אוטומטית לתיקייה. מתקינים פעם אחת בכל מחשב:</p>
+        <p><a className="download" href=${ZIP} download>הורדת התוסף</a></p>
         <ol>
-          <li><a href=${ZIP}>מורידים את הקובץ</a> ומחלצים אותו לתיקייה קבועה.</li>
+          <li>מורידים את התוסף ומחלצים את הקובץ לתיקייה קבועה (לחיצה ימנית, "חלץ הכל"). לא מוחקים אותה אחרי ההתקנה.</li>
           <li>פותחים בכרום את הכתובת <bdi>chrome://extensions</bdi> ומפעילים "מצב מפתח" (Developer mode).</li>
-          <li>לוחצים על הכפתור לטעינת תוסף מתיקייה (Load unpacked) ובוחרים את התיקייה <bdi>extension</bdi> מתוך מה שחולץ.</li>
+          <li>לוחצים על הכפתור לטעינת תוסף מתיקייה (Load unpacked) ובוחרים את התיקייה <bdi>report-export-extension</bdi> שבתוכה נמצא הקובץ <bdi>manifest.json</bdi>.</li>
           <li>מרעננים את הדף הזה.</li>
         </ol>`}`;
   }
