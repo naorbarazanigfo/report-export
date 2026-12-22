@@ -94,7 +94,7 @@
         <label>שם קובץ<input value=${fileName ?? Report.FILE_NAME} disabled=${disabled} onChange=${e => setFileName(e.target.value)} onBlur=${() => { if (fileName !== undefined && !fileName.trim()) setFileName(undefined); }} /></label>
         ${fileName !== undefined && fileName !== Report.FILE_NAME && html`<button onClick=${() => setFileName(undefined)}>חזרה לברירת המחדל</button>`}
       </div>
-      <p className="note">${disabled ? "אחרי שבוחרים קבוצה אפשר לערוך את שם הקובץ." : html`במקום <bdi>{שם}</bdi> ו-<bdi>{תאריך}</bdi> נכנסים שם הקבוצה והחודש. הקובץ יישמר בשם: <strong><bdi>${example}</bdi></strong>`}</p>
+      <p className="note">${disabled ? "אחרי שבוחרים קבוצה אפשר לערוך את שם הקובץ." : html`במקום <bdi>{שם}</bdi> ו-<bdi>{תאריך}</bdi> נכנסים שם הקבוצה והחודש. הקובץ יישמר בשם: <strong><bdi>${example}</bdi></strong>. דוח עם שמות מוסתרים נשמר תמיד עם קוד הקבוצה במקום השם.`}</p>
       <p className=${extension ? "note" : "msg warn"}>${extension ? "התוסף לכרום מחובר." : "התוסף לכרום לא מותקן, ובלעדיו אי אפשר לשמור אוטומטית לתיקייה."}</p>
       <details key=${extension} open=${!extension}>
         <summary>איך מתקינים את התוסף (פעם אחת בכל מחשב)</summary>
@@ -229,9 +229,9 @@
     const active = { ...form, group, mainTableType: own.mainTableType ?? "0" };
     const setOwn = key => value => { setByGroup(all => ({ ...all, [group]: { ...all[group], [key]: value } })); setDone({}); say(""); };
     const jobs = Report.jobs(form, picked);
-    const groupName = groups.find(g => g.id === active.group)?.name ?? "";
+    const chosen = groups.find(g => g.id === group);
     const exporting = jobs.some(j => j.format.id);
-    const named = job => groupName ? Report.fileBase(groupName, job, own.fileName, picked.length > 1) : "";
+    const named = job => chosen ? Report.fileBase(chosen, job, own.fileName, picked.length > 1) : "";
     const toggle = end => { setPicked(p => p.includes(end) ? p.filter(x => x !== end) : [...p, end]); say(""); };
 
     async function run(list, plain = false) {

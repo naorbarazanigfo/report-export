@@ -52,13 +52,15 @@ const Report = (() => {
 
   // "name 11-26" for November 2026 by default, without characters Windows does not allow.
   // With several months the date is always added, so that every file tells its month.
-  function fileBase(groupName, { to, hide }, template, several) {
+  // A report with hidden names is always "1234 11-26 ללא שמות": the group's number, never a name or edited text.
+  function fileBase(group, { to, hide }, template, several) {
     const [y, m] = to.split("-");
+    if (hide === "1") return `${group.id} ${m}-${y.slice(2)} ללא שמות`;
     let text = (template ?? "").trim().replace(/\.(pdf|xlsx|docx|pptx)$/i, "") || FILE_NAME;
     if (several && !text.includes(DATE)) text += " " + DATE;
-    const fill = t => t.replaceAll(NAME, () => groupName).replaceAll(DATE, `${m}-${y.slice(2)}`)
+    const fill = t => t.replaceAll(NAME, () => group.name).replaceAll(DATE, `${m}-${y.slice(2)}`)
       .replace(/[<>:"/\\|?*\u0000-\u001f]/g, "-").slice(0, 150).replace(/[. ]+$/, "").trim();
-    return (fill(text) || fill(FILE_NAME)) + (hide === "1" ? " ללא שמות" : "");
+    return fill(text) || fill(FILE_NAME);
   }
 
   // Identifies an export by its report parameters. Power BI adds others of its own to the address.
