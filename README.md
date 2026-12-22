@@ -17,7 +17,7 @@
 ## מבנה
 
 - `docs/saver.js`: שמירה לתיקייה.
-- `extension`: התוסף. אחרי כל שינוי בו מריצים `py make_zip.py`, שמעדכן את הקובץ להורדה מהאתר. אם כתובת האתר משתנה, מעדכנים אותה ב-`manifest.json` וב-`background.js`.
+- `extension`: התוסף. אחרי כל שינוי בו מריצים `py make_zip.py`, שמעדכן את הקובץ להורדה מהאתר ואת `store/chrome-web-store.zip` להגשה לחנות. הטקסטים לחנות נמצאים ב-`store/listing.md`. אם כתובת האתר משתנה, מעדכנים אותה ב-`manifest.json` וב-`background.js`.
 - `docs/report.js`: כתובת הדוח, שמות הפרמטרים והתאריכים. אם הדוח משתנה, מתקנים כאן. את השמות רואים ב-Power BI: קובץ > צור קישור.
 - `docs/app.js`: הממשק.
 - `docs/vendor`: ‏React 18.3.1 ו-htm 3.1.1, מוכנים לשימוש.
