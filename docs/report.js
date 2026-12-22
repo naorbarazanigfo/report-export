@@ -3,7 +3,7 @@
 const Report = (() => {
   const URL_BASE = "https://app.powerbi.com/groups/me/rdlreports/554fe2af-e124-430b-a889-23c1c6d9676a";
   const DEFAULTS = {
-    group: "", reportFormat: "new", mainTableType: "0", showClosedPortfolios: "1",
+    group: "", reportFormat: "new", showClosedPortfolios: "1",
     showNames: true, hideNames: false, qa: "0", fromMode: "year", fixedDate: "", formats: ["PDF"],
   };
   const pad = n => String(n).padStart(2, "0");
@@ -47,11 +47,18 @@ const Report = (() => {
     return URL_BASE + "?" + params.map(([k, v]) => k + "=" + encodeURIComponent(v)).join("&");
   }
 
-  // "name 11-26" for November 2026, without characters Windows does not allow
-  function fileBase(groupName, { to, hide }) {
+  const NAME = "{שם}", DATE = "{תאריך}";
+  const FILE_NAME = `${NAME} ${DATE}`;
+
+  // "name 11-26" for November 2026 by default, without characters Windows does not allow.
+  // With several months the date is always added, so that every file tells its month.
+  function fileBase(groupName, { to, hide }, template, several) {
     const [y, m] = to.split("-");
-    const name = groupName.replace(/[<>:"/\\|?*\u0000-\u001f]/g, "-").trim();
-    return `${name} ${m}-${y.slice(2)}${hide === "1" ? " ללא שמות" : ""}`;
+    let text = (template ?? "").trim().replace(/\.(pdf|xlsx|docx|pptx)$/i, "") || FILE_NAME;
+    if (several && !text.includes(DATE)) text += " " + DATE;
+    const fill = t => t.replaceAll(NAME, () => groupName).replaceAll(DATE, `${m}-${y.slice(2)}`)
+      .replace(/[<>:"/\\|?*\u0000-\u001f]/g, "-").slice(0, 150).replace(/[. ]+$/, "").trim();
+    return (fill(text) || fill(FILE_NAME)) + (hide === "1" ? " ללא שמות" : "");
   }
 
   // Identifies an export by its report parameters. Power BI adds others of its own to the address.
@@ -82,5 +89,5 @@ const Report = (() => {
       .sort((a, b) => a.name.localeCompare(b.name, "he"));
   }
 
-  return { REPORT: URL_BASE, DEFAULTS, monthEnd, dates, jobs, buildUrl, fileBase, keyOf, FORMATS, problem, cleanGroups };
+  return { REPORT: URL_BASE, DEFAULTS, monthEnd, dates, jobs, buildUrl, FILE_NAME, fileBase, keyOf, FORMATS, problem, cleanGroups };
 })();

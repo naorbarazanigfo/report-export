@@ -13,9 +13,9 @@
     try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; }
   }
 
-  function Select({ label, value, onChange, options }) {
+  function Select({ label, value, onChange, options, disabled }) {
     return html`<label>${label}
-      <select value=${value} onChange=${e => onChange(e.target.value)}>
+      <select value=${value} disabled=${disabled} onChange=${e => onChange(e.target.value)}>
         ${options.map(([v, text]) => html`<option key=${v} value=${v}>${text}</option>`)}
       </select></label>`;
   }
@@ -82,7 +82,7 @@
   const ZIP = "report-export-extension.zip";
   const toExtension = message => window.postMessage({ tag: TAG, from: "site", ...message }, location.origin);
 
-  function Target({ folder, extension, choose, example }) {
+  function Target({ folder, extension, choose, example, fileName, setFileName, disabled }) {
     if (!Saver.supported) return html`<p className="note">שמירה אוטומטית לתיקייה עובדת רק בכרום או באדג' במחשב.</p>`;
     return html`
       <div className="row">
@@ -90,7 +90,11 @@
         ${folder && html`<span>כל הדוחות יישמרו בתיקייה <strong><bdi>${folder.name}</bdi></strong></span>`}
       </div>
       <p className="hint">אחרי הבחירה כרום ישאל אם לאפשר לאתר לערוך קבצים בתיקייה. זה רק כדי לשמור בה את הדוחות, אז לוחצים <strong>"זה בסדר"</strong>.</p>
-      <p className="note">שם הקובץ הוא שם הקבוצה והתאריך${example && html`, לדוגמה: <bdi>${example}</bdi>`}.</p>
+      <div className="row file-name">
+        <label>שם קובץ<input value=${fileName ?? Report.FILE_NAME} disabled=${disabled} onChange=${e => setFileName(e.target.value)} onBlur=${() => { if (fileName !== undefined && !fileName.trim()) setFileName(undefined); }} /></label>
+        ${fileName !== undefined && fileName !== Report.FILE_NAME && html`<button onClick=${() => setFileName(undefined)}>חזרה לברירת המחדל</button>`}
+      </div>
+      <p className="note">${disabled ? "אחרי שבוחרים קבוצה אפשר לערוך את שם הקובץ." : html`במקום <bdi>{שם}</bdi> ו-<bdi>{תאריך}</bdi> נכנסים שם הקבוצה והחודש. הקובץ יישמר בשם: <strong><bdi>${example}</bdi></strong>`}</p>
       <p className=${extension ? "note" : "msg warn"}>${extension ? "התוסף לכרום מחובר." : "התוסף לכרום לא מותקן, ובלעדיו אי אפשר לשמור אוטומטית לתיקייה."}</p>
       <details key=${extension} open=${!extension}>
         <summary>איך מתקינים את התוסף (פעם אחת בכל מחשב)</summary>
@@ -113,6 +117,7 @@
     const [saved] = useState(readSaved);
     const [form, setForm] = useState({ ...Report.DEFAULTS, ...saved.form, formats: Report.DEFAULTS.formats });
     const [groups, setGroups] = useState(() => Report.cleanGroups(saved.groups));
+    const [byGroup, setByGroup] = useState(() => ({ ...saved.byGroup })); // group id -> { mainTableType, fileName }
     const [year, setYear] = useState(() => new Date().getFullYear()); // shown in the month grid
     const [picked, setPicked] = useState([]);
     const [msg, setMsg] = useState({ text: "", warn: false });
@@ -214,16 +219,19 @@
     }
 
     useEffect(() => {
-      try { localStorage.setItem(KEY, JSON.stringify({ groups, form })); }
+      try { localStorage.setItem(KEY, JSON.stringify({ groups, form, byGroup })); }
       catch { say("הדפדפן לא מאפשר לשמור את הבחירות.", true); }
-    }, [groups, form]);
+    }, [groups, form, byGroup]);
 
     // A remembered group that is no longer listed must not be exported silently
-    const active = { ...form, group: groups.some(g => g.id === form.group) ? form.group : "" };
+    const group = groups.some(g => g.id === form.group) ? form.group : "";
+    const own = byGroup[group] ?? {};
+    const active = { ...form, group, mainTableType: own.mainTableType ?? "0" };
+    const setOwn = key => value => { setByGroup(all => ({ ...all, [group]: { ...all[group], [key]: value } })); setDone({}); say(""); };
     const jobs = Report.jobs(form, picked);
     const groupName = groups.find(g => g.id === active.group)?.name ?? "";
     const exporting = jobs.some(j => j.format.id);
-    const named = job => groupName ? Report.fileBase(groupName, job) : "";
+    const named = job => groupName ? Report.fileBase(groupName, job, own.fileName, picked.length > 1) : "";
     const toggle = end => { setPicked(p => p.includes(end) ? p.filter(x => x !== end) : [...p, end]); say(""); };
 
     async function run(list, plain = false) {
@@ -245,8 +253,8 @@
           w.opener = null;
         }
         if (saving && job.format.id) {
-          pending.current.set(Report.keyOf(url), { done: job.key, base: Report.fileBase(groupName, job), ext: job.format.ext, folder: target });
-          setDone(d => ({ ...d, [job.key]: "" }));
+          pending.current.set(Report.keyOf(url), { done: `${group}/${job.key}`, base: named(job), ext: job.format.ext, folder: target });
+          setDone(d => ({ ...d, [`${group}/${job.key}`]: "" }));
         }
       }
       if (urls.length) toExtension({ type: "open", id: crypto.randomUUID(), urls });
@@ -261,7 +269,7 @@
         <div className="grid">
           <${GroupPicker} groups=${groups} value=${active.group} onChange=${set("group")} />
           <${Select} label="פורמט דוח" value=${form.reportFormat} onChange=${set("reportFormat")} options=${[["new", "חדש"], ["old", "ישן"]]} />
-          <${Select} label="טבלה ראשית לפי" value=${form.mainTableType} onChange=${set("mainTableType")} options=${[["0", "סחיר/לא סחיר"], ["1", "בנקים"], ["2", "שם חשבון"]]} />
+          <${Select} label="טבלה ראשית לפי" value=${active.mainTableType} disabled=${!group} onChange=${setOwn("mainTableType")} options=${[["0", "סחיר/לא סחיר"], ["1", "בנקים"], ["2", "שם חשבון"]]} />
           <${Select} label="YTD תיקים סגורים" value=${form.showClosedPortfolios} onChange=${set("showClosedPortfolios")} options=${YES_NO} />
           <fieldset><legend>הסתרת שמות</legend>
             <label className="check"><input type="checkbox" checked=${form.showNames} onChange=${e => set("showNames")(e.target.checked)} />עם שמות</label>
@@ -282,7 +290,7 @@
       </section>
       <section>
         <h2>יעד השמירה</h2>
-        <${Target} folder=${folder} extension=${extension} choose=${choose} example=${named(jobs[0] ?? { to: Report.monthEnd(new Date().getFullYear(), new Date().getMonth() - 1), hide: "0" })} />
+        <${Target} folder=${folder} extension=${extension} choose=${choose} disabled=${!group} fileName=${own.fileName} setFileName=${setOwn("fileName")} example=${named(jobs[0] ?? { to: Report.monthEnd(new Date().getFullYear(), new Date().getMonth() - 1), hide: "0" })} />
       </section>
       <section>
         <h2>חודשים לייצוא</h2>
@@ -291,8 +299,9 @@
           <thead><tr><th>מתאריך</th><th>עד תאריך</th><th>יתרות חודש קודם</th><th>שמות</th><th>סוג</th><th>שם הקובץ</th><th></th></tr></thead>
           <tbody>${jobs.map(job => {
             const d = Report.dates(form, job.to);
+            const saved = done[`${group}/${job.key}`];
             return html`<tr key=${job.key}><td>${show(d.from)}</td><td>${show(d.to)}</td><td>${show(d.prev)}</td><td>${job.hide === "1" ? "מוסתרים" : "מוצגים"}</td><td>${job.format.label}</td>
-              <td><bdi>${done[job.key] ? "נשמר: " + done[job.key].replace(/\.\w+$/, "") : named(job)}</bdi></td>
+              <td><bdi>${saved ? "נשמר: " + saved.replace(/\.\w+$/, "") : named(job)}</bdi></td>
               <td><button onClick=${() => run([job])}>ייצוא הדוח הזה</button></td></tr>`;
           })}</tbody></table></div>`}
         <div className="row gap"><button className="primary" onClick=${() => run(jobs)}>
@@ -316,10 +325,13 @@
       return () => window.removeEventListener("storage", onStorage);
     }, []);
 
-    // Also removes the client names, the settings and the chosen folder from this browser
+    // Also removes the client names, the settings and the chosen folder from this browser.
+    // The main table of each group stays: it is kept by group number, without a name.
     function leave() {
       Gate.leave();
-      localStorage.removeItem(KEY);
+      const byGroup = Object.fromEntries(Object.entries(readSaved().byGroup ?? {})
+        .filter(([, own]) => own.mainTableType).map(([id, own]) => [id, { mainTableType: own.mainTableType }]));
+      localStorage.setItem(KEY, JSON.stringify({ byGroup }));
       localStorage.removeItem(LOADED);
       if (Saver.supported) Saver.remember(null).catch(() => {});
       setCode(""); setChecking(false); setError(""); setInside(false);
