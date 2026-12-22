@@ -3,6 +3,8 @@
   const { useState, useEffect, useRef } = React;
   const html = htm.bind(React.createElement);
   const KEY = "yearly-report-exporter";
+  const LOADED = "yearly-report-groups-loaded"; // the day the group list was last read from Power BI
+  const today = () => new Date().toDateString();
   const MONTHS = ["ינואר","פברואר","מרץ","אפריל","מאי","יוני","יולי","אוגוסט","ספטמבר","אוקטובר","נובמבר","דצמבר"];
   const YES_NO = [["1", "כן"], ["0", "לא"]];
   const show = iso => iso ? iso.split("-").reverse().join("/") : "חסר";
@@ -147,7 +149,12 @@
       async function onMessage(e) {
         if (e.source !== window || e.data?.tag !== TAG || e.data.from !== "extension") return;
         const { type, id, reportUrl, data } = e.data;
-        if (type === "ready") { setExtension(true); setCanList(Boolean(e.data.groups)); return; }
+        if (type === "ready") {
+          setExtension(true);
+          setCanList(Boolean(e.data.groups));
+          if (e.data.groups && localStorage.getItem(LOADED) !== today()) requestGroups();
+          return;
+        }
         if (type === "opened") {
           if (!e.data.ok) say("התוסף לא הצליח לפתוח את הכרטיסיות. מרעננים את הדף ומנסים שוב.", true);
           return;
@@ -157,6 +164,7 @@
           toExtension({ type: "answer", id, ok: found.length > 0 });
           if (!found.length) return;
           stopWaiting();
+          localStorage.setItem(LOADED, today());
           setGroups(current => Report.merge(current, found));
           return setListMsg({ text: `נטענו ${found.length} קבוצות מ-Power BI.`, warn: false });
         }
@@ -183,10 +191,15 @@
 
     function stopWaiting() { clearTimeout(awaiting.current); awaiting.current = 0; setLoading(false); }
 
-    // Opens the report without values in the background, where the extension reads the group list
     function loadGroups() {
       if (!extension) return note("כדי לטעון את הקבוצות צריך להתקין את התוסף, לפי השלבים תחת יעד השמירה.", true);
       if (!canList) return note("צריך לעדכן את התוסף: פותחים chrome://extensions, לוחצים על סמל הרענון בכרטיס שלו ומרעננים את הדף הזה.", true);
+      requestGroups();
+    }
+
+    // Opens the report without values in the background, where the extension reads the group list
+    function requestGroups() {
+      if (awaiting.current) return;
       awaiting.current = setTimeout(() => {
         stopWaiting();
         note("הרשימה לא הגיעה. בודקים בכרטיסייה שנפתחה שאתם מחוברים ל-Power BI, ומנסים שוב.", true);
