@@ -254,6 +254,7 @@
           })}</tbody></table></div>`}
         <div className="row gap"><button className="primary" onClick=${() => run(months)}>
           ${months.length > 1 ? `ייצוא ${months.length} חודשים במקביל` : "ייצוא"}</button></div>
+        <p className="note">לפתיחת כמה חודשים יחד, פעם אחת בכל מחשב: לוחצים "ייצוא", ואז על סמל החלון החסום בקצה שורת הכתובת, בוחרים לאשר תמיד חלונות קופצים מהאתר ולוחצים "ייצוא" שוב.</p>
         <p className=${msg.warn ? "msg warn" : "msg"} role="status">${msg.text}</p>
       </section>
       <section>
