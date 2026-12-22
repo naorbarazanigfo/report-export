@@ -111,7 +111,7 @@
 
   function App() {
     const [saved] = useState(readSaved);
-    const [form, setForm] = useState({ ...Report.DEFAULTS, ...saved.form, fileType: Report.DEFAULTS.fileType });
+    const [form, setForm] = useState({ ...Report.DEFAULTS, ...saved.form, formats: Report.DEFAULTS.formats });
     const [groups, setGroups] = useState(() => Report.cleanGroups(saved.groups));
     const [year, setYear] = useState(() => new Date().getFullYear()); // shown in the month grid
     const [picked, setPicked] = useState([]);
@@ -222,15 +222,16 @@
     const active = { ...form, group: groups.some(g => g.id === form.group) ? form.group : "" };
     const jobs = Report.jobs(form, picked);
     const groupName = groups.find(g => g.id === active.group)?.name ?? "";
-    const ext = Report.EXTENSIONS[form.fileType];
+    const exporting = jobs.some(j => j.format.id);
     const named = job => groupName ? Report.fileBase(groupName, job) : "";
     const toggle = end => { setPicked(p => p.includes(end) ? p.filter(x => x !== end) : [...p, end]); say(""); };
 
     async function run(list, plain = false) {
       const bad = Report.problem(active, list.map(j => j.to));
       if (bad) return say(bad, true);
-      if (ext && !extension && !plain) return say("כדי לשמור אוטומטית לתיקייה צריך להתקין את התוסף, לפי השלבים תחת יעד השמירה.", true);
-      const saving = Boolean(ext && extension);
+      const files = list.some(j => j.format.id);
+      if (files && !extension && !plain) return say("כדי לשמור אוטומטית לתיקייה צריך להתקין את התוסף, לפי השלבים תחת יעד השמירה.", true);
+      const saving = files && extension;
       const target = saving ? await destination().catch(() => null) : null;
       if (saving && !target) return say("לא נבחרה תיקייה או שלא אושרה גישה אליה, ולכן לא נפתחו דוחות.", true);
       let blocked = 0;
@@ -243,8 +244,8 @@
           if (!w) { blocked++; continue; }
           w.opener = null;
         }
-        if (saving) {
-          pending.current.set(Report.keyOf(url), { done: job.key, base: Report.fileBase(groupName, job), ext, folder: target });
+        if (saving && job.format.id) {
+          pending.current.set(Report.keyOf(url), { done: job.key, base: Report.fileBase(groupName, job), ext: job.format.ext, folder: target });
           setDone(d => ({ ...d, [job.key]: "" }));
         }
       }
@@ -269,7 +270,10 @@
           <${Select} label="בדיקת נתונים" value=${form.qa} onChange=${set("qa")} options=${YES_NO} />
           <${Select} label="מתאריך" value=${form.fromMode} onChange=${set("fromMode")} options=${[["year", `31/12/${String(year - 1).slice(2)}`], ["month", "סוף החודש הקודם"], ["fixed", "תאריך אחר"]]} />
           ${form.fromMode === "fixed" && html`<label>תאריך אחר (סוף חודש)<input type="date" value=${form.fixedDate} onChange=${e => set("fixedDate")(e.target.value)} /></label>`}
-          <${Select} label="סוג קובץ" value=${form.fileType} onChange=${set("fileType")} options=${[["PDF", "PDF"], ["EXCELOPENXML", "Excel"], ["WORDOPENXML", "Word"], ["PPTX", "PowerPoint"], ["", "הצגה בלבד, בלי הורדה"]]} />
+          <fieldset><legend>סוג קובץ</legend>
+            ${Report.FORMATS.map(({ id, label }) => html`<label key=${id} className="check"><input type="checkbox" checked=${form.formats.includes(id)}
+              onChange=${e => set("formats")(e.target.checked ? [...form.formats, id] : form.formats.filter(f => f !== id))} />${label}</label>`)}
+          </fieldset>
         </div>
         <div className="row gap">
           <button className=${groups.length ? "" : "primary"} disabled=${loading} onClick=${loadGroups}>${groups.length ? "רענון הקבוצות מ-Power BI" : "טעינת הקבוצות מ-Power BI"}</button>
@@ -284,16 +288,16 @@
         <h2>חודשים לייצוא</h2>
         <${Months} year=${year} setYear=${setYear} picked=${picked} toggle=${toggle} clear=${() => { setPicked([]); say(""); }} />
         ${jobs.length > 0 && html`<div className="scroll"><table>
-          <thead><tr><th>מתאריך</th><th>עד תאריך</th><th>יתרות חודש קודם</th><th>שמות</th><th>שם הקובץ</th><th></th></tr></thead>
+          <thead><tr><th>מתאריך</th><th>עד תאריך</th><th>יתרות חודש קודם</th><th>שמות</th><th>סוג</th><th>שם הקובץ</th><th></th></tr></thead>
           <tbody>${jobs.map(job => {
             const d = Report.dates(form, job.to);
-            return html`<tr key=${job.key}><td>${show(d.from)}</td><td>${show(d.to)}</td><td>${show(d.prev)}</td><td>${job.hide === "1" ? "מוסתרים" : "מוצגים"}</td>
+            return html`<tr key=${job.key}><td>${show(d.from)}</td><td>${show(d.to)}</td><td>${show(d.prev)}</td><td>${job.hide === "1" ? "מוסתרים" : "מוצגים"}</td><td>${job.format.label}</td>
               <td><bdi>${done[job.key] ? "נשמר: " + done[job.key].replace(/\.\w+$/, "") : named(job)}</bdi></td>
               <td><button onClick=${() => run([job])}>ייצוא הדוח הזה</button></td></tr>`;
           })}</tbody></table></div>`}
         <div className="row gap"><button className="primary" onClick=${() => run(jobs)}>
           ${jobs.length > 1 ? `ייצוא ${jobs.length} דוחות במקביל` : "ייצוא"}</button>
-          ${!extension && ext && html`<button onClick=${() => run(jobs, true)}>הורדה רגילה, בלי תוסף</button>`}</div>
+          ${!extension && exporting && html`<button onClick=${() => run(jobs, true)}>הורדה רגילה, בלי תוסף</button>`}</div>
         ${!extension && html`<p className="note">בלי התוסף כרום שואל על כל קובץ בנפרד, וצריך לאשר פעם אחת פתיחה של כמה דוחות יחד: לוחצים על ההורדה הרגילה, ואז על סמל החלון החסום בקצה שורת הכתובת, בוחרים לאשר תמיד חלונות קופצים מהאתר ולוחצים שוב.</p>`}
         <p className=${msg.warn ? "msg warn" : "msg"} data-main role="status">${msg.text}</p>
       </section>`;

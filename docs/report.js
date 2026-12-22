@@ -4,7 +4,7 @@ const Report = (() => {
   const URL_BASE = "https://app.powerbi.com/groups/me/rdlreports/554fe2af-e124-430b-a889-23c1c6d9676a";
   const DEFAULTS = {
     group: "", reportFormat: "new", mainTableType: "0", showClosedPortfolios: "1",
-    showNames: true, hideNames: false, qa: "0", fromMode: "year", fixedDate: "", fileType: "PDF",
+    showNames: true, hideNames: false, qa: "0", fromMode: "year", fixedDate: "", formats: ["PDF"],
   };
   const pad = n => String(n).padStart(2, "0");
 
@@ -21,24 +21,31 @@ const Report = (() => {
     return { from, to, prev };
   }
 
-  // One report per month and per version: names shown, names hidden, or both
+  // "" shows the report without exporting it
+  const FORMATS = [
+    { id: "PDF", label: "PDF", ext: "pdf" }, { id: "EXCELOPENXML", label: "Excel", ext: "xlsx" },
+    { id: "WORDOPENXML", label: "Word", ext: "docx" }, { id: "PPTX", label: "PowerPoint", ext: "pptx" },
+    { id: "", label: "הצגה בלבד", ext: "" },
+  ];
+
+  // One report per month, per version (names shown or hidden) and per file type
   function jobs(form, months) {
     const versions = [form.showNames && "0", form.hideNames && "1"].filter(Boolean);
-    return [...months].sort().flatMap(to => versions.map(hide => ({ to, hide, key: `${to}/${hide}` })));
+    const formats = FORMATS.filter(f => form.formats.includes(f.id));
+    return [...months].sort().flatMap(to => versions.flatMap(hide =>
+      formats.map(format => ({ to, hide, format, key: `${to}/${hide}/${format.id}` }))));
   }
 
-  function buildUrl(form, { to, hide }) {
+  function buildUrl(form, { to, hide, format }) {
     const d = dates(form, to);
     const params = [
       ["rp:groupName", form.group], ["rp:from_date", d.from], ["rp:to_date", d.to], ["rp:prevMonthDate", d.prev],
       ...["qa", "showClosedPortfolios", "reportFormat", "mainTableType"].map(k => ["rp:" + k, form[k]]),
       ["rp:hideGroupNames", hide],
     ];
-    if (form.fileType) params.push(["rdl:format", form.fileType]);
+    if (format.id) params.push(["rdl:format", format.id]);
     return URL_BASE + "?" + params.map(([k, v]) => k + "=" + encodeURIComponent(v)).join("&");
   }
-
-  const EXTENSIONS = { PDF: "pdf", EXCELOPENXML: "xlsx", WORDOPENXML: "docx", PPTX: "pptx" };
 
   // "name 11-26" for November 2026, without characters Windows does not allow
   function fileBase(groupName, { to, hide }) {
@@ -54,8 +61,9 @@ const Report = (() => {
   }
 
   function problem(form, months) {
-    if (!form.group) return "צריך לבחור קבוצה. אם היא לא ברשימה, מוסיפים אותה למטה.";
+    if (!form.group) return "צריך לבחור קבוצה.";
     if (!form.showNames && !form.hideNames) return "צריך לסמן לפחות גרסה אחת: עם שמות או שמות מוסתרים.";
+    if (!form.formats.length) return "צריך לסמן לפחות סוג קובץ אחד.";
     if (!months.length) return "צריך לבחור לפחות חודש אחד.";
     if (form.fromMode === "fixed") {
       if (!form.fixedDate) return "צריך לבחור תאריך התחלה.";
@@ -74,5 +82,5 @@ const Report = (() => {
       .sort((a, b) => a.name.localeCompare(b.name, "he"));
   }
 
-  return { REPORT: URL_BASE, DEFAULTS, monthEnd, dates, jobs, buildUrl, fileBase, keyOf, EXTENSIONS, problem, cleanGroups };
+  return { REPORT: URL_BASE, DEFAULTS, monthEnd, dates, jobs, buildUrl, fileBase, keyOf, FORMATS, problem, cleanGroups };
 })();
