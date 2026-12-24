@@ -4,7 +4,7 @@ const Report = (() => {
   const URL_BASE = "https://app.powerbi.com/groups/me/rdlreports/554fe2af-e124-430b-a889-23c1c6d9676a";
   const DEFAULTS = {
     group: "", reportFormat: "new", showClosedPortfolios: "1",
-    showNames: true, hideNames: false, qa: "0", fromMode: "year", fixedDate: "", formats: ["PDF"],
+    showNames: true, hideNames: false, qa: "0", fromMode: "year", fixedDate: "", namesFiles: "PDF", hiddenFiles: "PDF",
   };
   const pad = n => String(n).padStart(2, "0");
 
@@ -24,29 +24,22 @@ const Report = (() => {
     return { year: monthEnd(to.slice(0, 4) - 1, 11), month: before(to, 1)[0], fixed: form.fixedDate }[form.fromMode];
   }
 
-  // "" shows the report without exporting it
-  const FORMATS = [
-    { id: "PDF", label: "PDF", ext: "pdf" }, { id: "EXCELOPENXML", label: "Excel", ext: "xlsx" },
-    { id: "WORDOPENXML", label: "Word", ext: "docx" }, { id: "PPTX", label: "PowerPoint", ext: "pptx" },
-    { id: "", label: "הצגה בלבד", ext: "" },
-  ];
+  const FORMATS = [{ id: "PDF", label: "PDF", ext: "pdf" }, { id: "EXCELOPENXML", label: "Excel", ext: "xlsx" }];
 
-  // One report per month, per version (names shown or hidden) and per file type.
+  // One report per month, per version (names shown or hidden) and per file type chosen for that version.
   // All the reports of a month share its previous balances date: the one chosen in balances, or the month before.
   function jobs(form, months, balances) {
-    const versions = [form.showNames && "0", form.hideNames && "1"].filter(Boolean);
-    const formats = FORMATS.filter(f => form.formats.includes(f.id));
-    return [...months].sort().flatMap(to => versions.flatMap(hide =>
-      formats.map(format => ({ to, hide, format, prev: balances[to] ?? before(to, 1)[0], key: `${to}/${hide}/${format.id}` }))));
+    const versions = [form.showNames && ["0", form.namesFiles], form.hideNames && ["1", form.hiddenFiles]].filter(Boolean);
+    return [...months].sort().flatMap(to => versions.flatMap(([hide, files]) =>
+      FORMATS.filter(f => files === "both" || files === f.id).map(format => ({ to, hide, format, prev: balances[to] ?? before(to, 1)[0], key: `${to}/${hide}/${format.id}` }))));
   }
 
   function buildUrl(form, { to, prev, hide, format }) {
     const params = [
       ["rp:groupName", form.group], ["rp:from_date", fromDate(form, to)], ["rp:to_date", to], ["rp:prevMonthDate", prev],
       ...["qa", "showClosedPortfolios", "reportFormat", "mainTableType"].map(k => ["rp:" + k, form[k]]),
-      ["rp:hideGroupNames", hide],
+      ["rp:hideGroupNames", hide], ["rdl:format", format.id],
     ];
-    if (format.id) params.push(["rdl:format", format.id]);
     return URL_BASE + "?" + params.map(([k, v]) => k + "=" + encodeURIComponent(v)).join("&");
   }
 
@@ -75,7 +68,6 @@ const Report = (() => {
   function problem(form, months) {
     if (!form.group) return "צריך לבחור קבוצה.";
     if (!form.showNames && !form.hideNames) return "צריך לסמן לפחות גרסה אחת: עם שמות או שמות מוסתרים.";
-    if (!form.formats.length) return "צריך לסמן לפחות סוג קובץ אחד.";
     if (!months.length) return "צריך לבחור לפחות חודש אחד.";
     if (form.fromMode === "fixed") {
       if (!form.fixedDate) return "צריך לבחור תאריך התחלה.";
@@ -94,5 +86,5 @@ const Report = (() => {
       .sort((a, b) => a.name.localeCompare(b.name, "he"));
   }
 
-  return { REPORT: URL_BASE, DEFAULTS, monthEnd, before, fromDate, jobs, buildUrl, FILE_NAME, fileBase, keyOf, FORMATS, problem, cleanGroups };
+  return { REPORT: URL_BASE, DEFAULTS, monthEnd, before, fromDate, jobs, buildUrl, FILE_NAME, fileBase, keyOf, problem, cleanGroups };
 })();
