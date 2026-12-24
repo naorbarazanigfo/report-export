@@ -1,6 +1,7 @@
 """Packs extension/ for the site's download link and for the Chrome Web Store. Run after every change to it."""
 import json
 from pathlib import Path
+from shutil import copytree
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 root = Path(__file__).resolve().parent
@@ -19,3 +20,6 @@ for target, prefix in targets.items():
                 del manifest["key"]
                 data = json.dumps(manifest, ensure_ascii=False, indent=2).encode()
             archive.writestr(info, data)
+
+# The office installs from this folder on the network, so it changes only when a version is packed
+copytree(source, root / "report-export-extension", dirs_exist_ok=True)

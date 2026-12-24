@@ -8,3 +8,4 @@
 *.csv
 store/chrome-web-store.zip
 /report-export-main/
+/report-export-extension/
