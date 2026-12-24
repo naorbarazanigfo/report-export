@@ -60,6 +60,25 @@
 
   const Title = () => html`<h1 className="logo"><svg viewBox=${Logo.viewBox} role="img" aria-label="Bulk Report Export"><path d=${Logo.path} fillRule="evenodd" /></svg></h1>`;
 
+  function ThemePicker() {
+    const [theme, setTheme] = useState(Theme.current);
+    const [open, setOpen] = useState(false);
+    const box = useRef(null);
+    useEffect(() => {
+      if (!open) return;
+      const close = e => { if (e.key === "Escape" || (e.type === "pointerdown" && !box.current.contains(e.target))) setOpen(false); };
+      document.addEventListener("pointerdown", close);
+      document.addEventListener("keydown", close);
+      return () => { document.removeEventListener("pointerdown", close); document.removeEventListener("keydown", close); };
+    }, [open]);
+    return html`<div className="themes" ref=${box}>
+      <button aria-expanded=${open} onClick=${() => setOpen(!open)}>תצוגה</button>
+      ${open && html`<div role="group" aria-label="ערכת צבעים">${Theme.LIST.map(({ id, label, colors }) => html`
+        <button key=${id} aria-pressed=${id === theme} onClick=${() => { Theme.set(id); setTheme(id); }}>
+          <span className="swatch" aria-hidden="true">${colors.map(color => html`<i key=${color} style=${{ background: color }} />`)}</span>${label}</button>`)}</div>`}
+    </div>`;
+  }
+
   // A version of the report, and under it the file types it is exported to
   function Version({ label, on, setOn, files, setFiles }) {
     return html`<div className="version">
@@ -342,7 +361,7 @@
     }
 
     return html`
-      <div className="row top"><${Title} /><button onClick=${leave}>התנתקות</button></div>
+      <div className="top"><${ThemePicker} /><${Title} /><button className="leave" onClick=${leave}>התנתקות</button></div>
       <section>
         <h2>נתוני הדוח</h2>
         <div className="grid">
@@ -433,7 +452,7 @@
       setChecking(false);
     }
     return html`
-      <${Title} />
+      <div className="top"><${ThemePicker} /><${Title} /></div>
       <section><form onSubmit=${submit}>
         <label>קוד כניסה<input className="code" type="password" inputMode="numeric" autoComplete="off" autoFocus value=${code} onChange=${e => setCode(e.target.value)} /></label>
         <div className="row gap"><button className="primary" disabled=${checking || !code.trim()}>כניסה</button>
