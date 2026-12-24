@@ -13,21 +13,12 @@ const Logo = (() => {
     T: ["0,0 64,0 54,19 42,19 42,100 22,100 22,19 10,19"],
     X: ["0,0 23,0 34,29 45,0 68,0 45,50 68,100 45,100 34,71 23,100 0,100 23,50"],
   };
-  // Short points at the ends of the title and of the first word
-  const FIRST_B = ["0,0 48,0 62,14 62,38 52,50 62,62 62,86 48,100 20,100 -7,117 0,96", ...LETTERS.B.slice(1)];
-  const LONG_K = ["0,0 20,0 20,36 42,0 66,0 37,47 75,117 45,100 26,65 20,74 20,100 0,100"];
-  const LONG_R = ["0,0 48,0 62,14 62,43 49,56 75,117 45,100 29,61 20,61 20,100 0,100", LETTERS.R[1]];
-  const LAST_T = ["0,0 78,0 58,19 42,19 42,117 22,100 22,19 10,19"];
-  const words = [[FIRST_B, "U", "L", LONG_K], ["R", "E", "P", "O", "R", "T"], ["E", "X", "P", "O", LONG_R, LAST_T]];
 
   let x = 0, path = "";
-  for (const word of words) {
-    for (const letter of word) {
-      const shapes = LETTERS[letter] ?? letter;
-      for (const shape of shapes) path += "M" + shape.split(" ").map(p => { const [a, b] = p.split(","); return `${+a + x} ${b}`; }).join("L") + "Z";
-      x += 79;
-    }
-    x += 30;
+  for (const letter of "BULK REPORT EXPORT") {
+    if (letter === " ") { x += 30; continue; }
+    for (const shape of LETTERS[letter]) path += "M" + shape.split(" ").map(p => { const [a, b] = p.split(","); return `${+a + x} ${b}`; }).join("L") + "Z";
+    x += 79;
   }
-  return { path, viewBox: `-24 -14 ${x + 24} 142` };
+  return { path, viewBox: `-10 -14 ${x + 5} 128` };
 })();
