@@ -59,12 +59,12 @@
   }
 
   // A version of the report, and under it the file types it is exported to
-  function Version({ label, name, on, setOn, files, setFiles }) {
+  function Version({ label, on, setOn, files, setFiles }) {
     return html`<div className="version">
       <label className="check"><input type="checkbox" checked=${on} onChange=${e => setOn(e.target.checked)} />${label}</label>
-      ${on && html`<div className="files" role="radiogroup" aria-label=${"סוג קובץ, " + label}>
-        ${[["PDF", "PDF"], ["EXCELOPENXML", "Excel"], ["both", "שניהם"]].map(([id, text]) => html`<label key=${id} className="check">
-          <input type="radio" name=${name} checked=${files === id} onChange=${() => setFiles(id)} />${text}</label>`)}
+      ${on && html`<div className="files" role="group" aria-label=${"סוג קובץ, " + label}>
+        ${Report.FORMATS.map(({ id, label: type }) => html`<label key=${id} className="check"><input type="checkbox" checked=${files.includes(id)}
+          onChange=${e => setFiles(e.target.checked ? [...files, id] : files.filter(f => f !== id))} />${type}</label>`)}
       </div>`}
     </div>`;
   }
@@ -352,8 +352,8 @@
           <${Select} label="מתאריך" value=${form.fromMode} onChange=${set("fromMode")} options=${[["year", `31/12/${String(year - 1).slice(2)}`], ["month", "סוף החודש הקודם"], ["fixed", "תאריך אחר"]]} />
           ${form.fromMode === "fixed" && html`<label>תאריך אחר (סוף חודש)<input type="date" value=${form.fixedDate} onChange=${e => set("fixedDate")(e.target.value)} /></label>`}
           <fieldset className="versions"><legend>גרסאות הדוח וסוג הקובץ</legend>
-            <${Version} label="עם שמות" name="names-files" on=${form.showNames} setOn=${set("showNames")} files=${form.namesFiles} setFiles=${set("namesFiles")} />
-            <${Version} label="שמות מוסתרים" name="hidden-files" on=${form.hideNames} setOn=${set("hideNames")} files=${form.hiddenFiles} setFiles=${set("hiddenFiles")} />
+            <${Version} label="עם שמות" on=${form.showNames} setOn=${set("showNames")} files=${form.namesFiles} setFiles=${set("namesFiles")} />
+            <${Version} label="שמות מוסתרים" on=${form.hideNames} setOn=${set("hideNames")} files=${form.hiddenFiles} setFiles=${set("hiddenFiles")} />
           </fieldset>
         </div>
         <div className="row gap">

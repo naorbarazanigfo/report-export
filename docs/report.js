@@ -4,7 +4,7 @@ const Report = (() => {
   const URL_BASE = "https://app.powerbi.com/groups/me/rdlreports/554fe2af-e124-430b-a889-23c1c6d9676a";
   const DEFAULTS = {
     group: "", reportFormat: "new", showClosedPortfolios: "1",
-    showNames: true, hideNames: false, qa: "0", fromMode: "year", fixedDate: "", namesFiles: "PDF", hiddenFiles: "PDF",
+    showNames: true, hideNames: false, qa: "0", fromMode: "year", fixedDate: "", namesFiles: ["PDF", "EXCELOPENXML"], hiddenFiles: ["PDF", "EXCELOPENXML"],
   };
   const pad = n => String(n).padStart(2, "0");
 
@@ -31,7 +31,7 @@ const Report = (() => {
   function jobs(form, months, balances) {
     const versions = [form.showNames && ["0", form.namesFiles], form.hideNames && ["1", form.hiddenFiles]].filter(Boolean);
     return [...months].sort().flatMap(to => versions.flatMap(([hide, files]) =>
-      FORMATS.filter(f => files === "both" || files === f.id).map(format => ({ to, hide, format, prev: balances[to] ?? before(to, 1)[0], key: `${to}/${hide}/${format.id}` }))));
+      FORMATS.filter(f => files.includes(f.id)).map(format => ({ to, hide, format, prev: balances[to] ?? before(to, 1)[0], key: `${to}/${hide}/${format.id}` }))));
   }
 
   function buildUrl(form, { to, prev, hide, format }) {
@@ -68,6 +68,8 @@ const Report = (() => {
   function problem(form, months) {
     if (!form.group) return "צריך לבחור קבוצה.";
     if (!form.showNames && !form.hideNames) return "צריך לסמן לפחות גרסה אחת: עם שמות או שמות מוסתרים.";
+    if (form.showNames && !form.namesFiles.length) return "צריך לסמן PDF או Excel לדוח עם שמות.";
+    if (form.hideNames && !form.hiddenFiles.length) return "צריך לסמן PDF או Excel לדוח עם שמות מוסתרים.";
     if (!months.length) return "צריך לבחור לפחות חודש אחד.";
     if (form.fromMode === "fixed") {
       if (!form.fixedDate) return "צריך לבחור תאריך התחלה.";
@@ -86,5 +88,5 @@ const Report = (() => {
       .sort((a, b) => a.name.localeCompare(b.name, "he"));
   }
 
-  return { REPORT: URL_BASE, DEFAULTS, monthEnd, before, fromDate, jobs, buildUrl, FILE_NAME, fileBase, keyOf, problem, cleanGroups };
+  return { REPORT: URL_BASE, DEFAULTS, monthEnd, before, fromDate, jobs, buildUrl, FILE_NAME, fileBase, keyOf, FORMATS, problem, cleanGroups };
 })();
