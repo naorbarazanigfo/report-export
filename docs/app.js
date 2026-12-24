@@ -86,7 +86,7 @@
   // Chrome does not let a site open its extensions page, so the installed extension does it
   const openExtensionsPage = () => toExtension({ type: "manage" });
 
-  function Target({ folder, extension, canOpen, choose, example, fileName, setFileName, disabled }) {
+  function Target({ folder, extension, copies, canOpen, choose, example, fileName, setFileName, disabled }) {
     if (!Saver.supported) return html`<p className="note">שמירה אוטומטית לתיקייה עובדת רק בכרום או באדג' במחשב.</p>`;
     return html`
       <div className="row">
@@ -100,6 +100,7 @@
       </div>
       <p className="note">${disabled ? "אחרי שבוחרים קבוצה אפשר לערוך את שם הקובץ." : html`במקום <bdi>{שם}</bdi> ו-<bdi>{תאריך}</bdi> נכנסים שם הקבוצה והחודש. הקובץ יישמר בשם: <strong><bdi>${example}</bdi></strong>. דוח עם שמות מוסתרים נשמר תמיד עם קוד הקבוצה במקום השם.`}</p>
       ${canOpen && html`<p><button onClick=${openExtensionsPage}>פתיחת דף התוספים</button></p>`}
+      ${copies > 1 && html`<p className="msg warn">התוסף מותקן פעמיים, ולכן כל דוח נפתח פעמיים. בדף התוספים לוחצים "הסרה" על אחד משני הכרטיסים "Yearly Report" ומרעננים את הדף הזה.</p>`}
       <p className=${extension ? "note" : "msg warn"}>${extension ? "התוסף לכרום מחובר." : "התוסף לכרום לא מותקן, ובלעדיו אי אפשר לשמור אוטומטית לתיקייה."}</p>
       <details key=${extension} open=${!extension}>
         <summary>איך מתקינים את התוסף</summary>
@@ -109,6 +110,7 @@
             <li>לוחצים על הכפתור "הורדת התוסף".</li>
             <li>בתיקיית ההורדות לוחצים על הקובץ לחיצה ימנית, בוחרים "חלץ הכל" ומחלצים לתיקייה קבועה. לא מוחקים אותה אחרי ההתקנה.</li>
             <li>לוחצים על סמל הפאזל בסרגל של כרום, ליד שורת הכתובת, ובוחרים "ניהול תוספים".</li>
+            <li>אם כבר מופיע שם כרטיס "Yearly Report" מהתקנה קודמת, לוחצים בו על "הסרה".</li>
             <li>מפעילים את המתג "מצב מפתח" (Developer mode) בפינה העליונה.</li>
             <li>גוררים אל הדף הזה את התיקייה הפנימית <bdi>report-export-extension</bdi>, זו שרואים בתוכה את הקובץ <bdi>manifest.json</bdi>. אפשר גם ללחוץ על "טעינת פריט Unpacked" ולבחור אותה.</li>
             <li>חוזרים לאתר ומרעננים. צריך להופיע כאן "התוסף לכרום מחובר".</li>
@@ -138,6 +140,7 @@
     const note = (text, warn = false) => setListMsg({ text, warn });
     const [done, setDone] = useState({});     // job key -> saved file name
     const pending = useRef(new Map());        // export key -> { done, base, label, ext, folder }
+    const [copies, setCopies] = useState(0);         // every installed copy answers, and every copy opens the reports
     const [canOpen, setCanOpen] = useState(false);   // this extension version can open the extensions page
     const [busy, setBusy] = useState(false);
     const batch = useRef({ active: new Map(), total: 0, saved: 0, failed: [] }); // progress of the current export
@@ -153,6 +156,7 @@
         const { type, id, reportUrl, data } = e.data;
         if (type === "ready") {
           setExtension(true);
+          setCopies(n => n + 1);
           setCanList(Boolean(e.data.groups));
           setCanOpen(Boolean(e.data.manage));
           if (e.data.groups && localStorage.getItem(LOADED) !== today()) requestGroups();
@@ -343,7 +347,7 @@
       </section>
       <section>
         <h2>יעד השמירה</h2>
-        <${Target} folder=${folder} extension=${extension} canOpen=${canOpen} choose=${choose} disabled=${!group} fileName=${own.fileName} setFileName=${setOwn("fileName")} example=${named(jobs[0] ?? { to: Report.monthEnd(new Date().getFullYear(), new Date().getMonth() - 1), hide: "0" })} />
+        <${Target} folder=${folder} extension=${extension} copies=${copies} canOpen=${canOpen} choose=${choose} disabled=${!group} fileName=${own.fileName} setFileName=${setOwn("fileName")} example=${named(jobs[0] ?? { to: Report.monthEnd(new Date().getFullYear(), new Date().getMonth() - 1), hide: "0" })} />
       </section>
       <section>
         <h2>חודשים לייצוא</h2>
