@@ -374,10 +374,12 @@
           <thead><tr><th></th><th>מתאריך</th><th>עד תאריך</th><th>יתרות חודש קודם</th><th>שמות</th><th>סוג</th><th>שם הקובץ</th><th></th></tr></thead>
           <tbody>${jobs.map(job => {
             const saved = done[doneKey(job)];
-            return html`<tr key=${job.key}><td><button className="remove" disabled=${busy} title="הסרה מהרשימה" aria-label=${`הסרה מהרשימה: ${job.to}, ${job.hide === "1" ? "שמות מוסתרים" : "עם שמות"}, ${job.format.label}`} onClick=${() => remove(job)}>✕</button></td>
+            const about = `${job.to}, ${job.hide === "1" ? "שמות מוסתרים" : "עם שמות"}, ${job.format.label}`;
+            return html`<tr key=${job.key}><td><button className="remove" disabled=${busy} title="הסרה מהרשימה" aria-label=${"הסרה מהרשימה: " + about} onClick=${() => remove(job)}>✕</button></td>
               <td>${Report.fromDate(form, job.to) || "חסר"}</td><td>${job.to}</td><td>${job.prev}</td><td>${job.hide === "1" ? "מוסתרים" : "מוצגים"}</td><td>${job.format.label}</td>
-              <td><bdi>${saved ? "נשמר: " + saved.replace(/\.\w+$/, "") : named(job)}</bdi></td>
-              <td><button onClick=${() => run([job])}>ייצוא הדוח הזה</button></td></tr>`;
+              <td className="file"><bdi>${saved ? "נשמר: " + saved.replace(/\.\w+$/, "") : named(job)}</bdi></td>
+              <td><button className="icon" title="ייצוא הדוח הזה" aria-label=${"ייצוא הדוח הזה: " + about} onClick=${() => run([job])}>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m-5-5 5 5 5-5M5 20h14" /></svg></button></td></tr>`;
           })}</tbody></table></div>`}
         ${removed.length > 0 && html`<p className="note">הוסרו מהרשימה: ${removed.length}. <button onClick=${() => setRemoved([])}>החזרה לרשימה</button></p>`}
         <div className="row gap"><button className="primary" disabled=${busy} onClick=${() => run(jobs)}>

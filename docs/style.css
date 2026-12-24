@@ -17,6 +17,9 @@ button:disabled { opacity:.45; cursor:default; }
 .months { display:grid; grid-template-columns:repeat(auto-fill,minmax(165px,1fr)); gap:8px; align-items:start; margin:12px 0; }
 .months button { width:100%; }
 .months label { margin-top:6px; }
+.icon { display:inline-flex; padding:7px; color:var(--accent); }
+.icon svg { width:20px; height:20px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
+td.file { white-space:normal; min-width:130px; }
 .remove { padding:4px 10px; color:var(--warn); }
 .months button[aria-pressed=true] { background:var(--accent); border-color:var(--accent); color:#fff; }
 .scroll { overflow-x:auto; }
