@@ -58,6 +58,8 @@
     </div>`;
   }
 
+  const Title = () => html`<h1 className="logo"><svg viewBox=${Logo.viewBox} role="img" aria-label="Bulk Report Export"><path d=${Logo.path} fillRule="evenodd" /></svg></h1>`;
+
   // A version of the report, and under it the file types it is exported to
   function Version({ label, on, setOn, files, setFiles }) {
     return html`<div className="version">
@@ -340,7 +342,7 @@
     }
 
     return html`
-      <div className="row top"><h1>ייצוא Yearly Report</h1><button onClick=${leave}>התנתקות</button></div>
+      <div className="row top"><${Title} /><button onClick=${leave}>התנתקות</button></div>
       <section>
         <h2>נתוני הדוח</h2>
         <div className="grid">
@@ -431,7 +433,7 @@
       setChecking(false);
     }
     return html`
-      <h1>ייצוא Yearly Report</h1>
+      <${Title} />
       <section><form onSubmit=${submit}>
         <label>קוד כניסה<input className="code" type="password" inputMode="numeric" autoComplete="off" autoFocus value=${code} onChange=${e => setCode(e.target.value)} /></label>
         <div className="row gap"><button className="primary" disabled=${checking || !code.trim()}>כניסה</button>
