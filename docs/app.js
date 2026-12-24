@@ -285,10 +285,11 @@
     const setOwn = key => value => { setByGroup(all => ({ ...all, [group]: { ...all[group], [key]: value } })); setDone({}); say(""); };
     const all = Report.jobs(form, picked, balances);
     const jobs = all.filter(job => !removed.includes(job.key));
+    const off = all.filter(job => removed.includes(job.key));
     const doneKey = job => `${group}/${job.key}/${job.prev}`;
     const chosen = groups.find(g => g.id === group);
     const exporting = jobs.some(j => j.format.id);
-    const named = job => chosen ? Report.fileBase(chosen, job, own.fileName, picked.length > 1) : "";
+    const named = job => chosen ? Report.fileBase(chosen, job, own.fileName, new Set(jobs.map(j => j.to)).size > 1) : "";
     const toggle = end => {
       setPicked(p => p.includes(end) ? p.filter(x => x !== end) : [...p, end]);
       setBalances(({ [end]: _, ...rest }) => rest);
@@ -296,11 +297,8 @@
     };
     const setBalance = (end, date) => { setBalances(b => ({ ...b, [end]: date })); say(""); };
 
-    // A month whose last report was taken off is no longer chosen
-    function remove(job) {
-      if (jobs.filter(j => j.to === job.to).length === 1) return toggle(job.to);
-      setRemoved(r => [...r, job.key]); say("");
-    }
+    const remove = job => { setRemoved(r => [...r, job.key]); say(""); };
+    const restore = job => { setRemoved(r => r.filter(key => key !== job.key)); say(""); };
 
     // Choosing a month, a version or a file type again brings its reports back
     const keys = all.map(job => job.key).join();
@@ -381,8 +379,14 @@
               <td><button className="icon" title="ייצוא הדוח הזה" aria-label=${"ייצוא הדוח הזה: " + about} onClick=${() => run([job])}>
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m-5-5 5 5 5-5M5 20h14" /></svg></button></td></tr>`;
           })}</tbody></table></div>`}
-        ${removed.length > 0 && html`<p className="note">הוסרו מהרשימה: ${removed.length}. <button onClick=${() => setRemoved([])}>החזרה לרשימה</button></p>`}
-        <div className="row gap"><button className="primary" disabled=${busy} onClick=${() => run(jobs)}>
+        ${off.length > 0 && html`<div className="removed">
+          <div className="row"><strong>דוחות שהוסרו מהרשימה (${off.length})</strong>
+            ${off.length > 1 && html`<button onClick=${() => { setRemoved([]); say(""); }}>החזרת כולם</button>`}</div>
+          <ul>${off.map(job => html`<li key=${job.key}>
+            <span>${job.to}, ${job.hide === "1" ? "שמות מוסתרים" : "עם שמות"}, ${job.format.label}: <bdi>${named(job)}</bdi></span>
+            <button aria-label=${`החזרה לרשימה: ${job.to}, ${job.hide === "1" ? "שמות מוסתרים" : "עם שמות"}, ${job.format.label}`} onClick=${() => restore(job)}>החזרה</button></li>`)}</ul>
+        </div>`}
+        <div className="row gap"><button className="primary" disabled=${busy || (off.length > 0 && !jobs.length)} onClick=${() => run(jobs)}>
           ${jobs.length > 1 ? `ייצוא ${jobs.length} דוחות במקביל` : "ייצוא"}</button>
           ${!extension && exporting && html`<button onClick=${() => run(jobs, true)}>הורדה רגילה, בלי תוסף</button>`}</div>
         ${!extension && html`<p className="note">בלי התוסף כרום שואל על כל קובץ בנפרד, וצריך לאשר פעם אחת פתיחה של כמה דוחות יחד: לוחצים על ההורדה הרגילה, ואז על סמל החלון החסום בקצה שורת הכתובת, בוחרים לאשר תמיד חלונות קופצים מהאתר ולוחצים שוב.</p>`}

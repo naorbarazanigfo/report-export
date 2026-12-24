@@ -19,6 +19,10 @@ button:disabled { opacity:.45; cursor:default; }
 .months label { margin-top:6px; }
 .icon { display:inline-flex; padding:7px; color:var(--accent); }
 .icon svg { width:20px; height:20px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
+.removed { margin-top:14px; padding:12px; border-radius:6px; background:var(--bg); }
+.removed ul { margin:8px 0 0; padding:0; list-style:none; }
+.removed li { display:flex; justify-content:space-between; align-items:center; gap:12px; padding:6px 0; border-top:1px solid var(--line); }
+.removed button { padding:4px 12px; }
 td.file { white-space:normal; min-width:130px; }
 .remove { padding:4px 10px; color:var(--warn); }
 .months button[aria-pressed=true] { background:var(--accent); border-color:var(--accent); color:#fff; }
