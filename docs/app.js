@@ -5,9 +5,7 @@
   const KEY = "yearly-report-exporter";
   const LOADED = "yearly-report-groups-loaded"; // the day the group list was last read from Power BI
   const today = () => new Date().toDateString();
-  const MONTHS = ["ינואר","פברואר","מרץ","אפריל","מאי","יוני","יולי","אוגוסט","ספטמבר","אוקטובר","נובמבר","דצמבר"];
   const YES_NO = [["1", "כן"], ["0", "לא"]];
-  const show = iso => iso ? iso.split("-").reverse().join("/") : "חסר";
 
   function readSaved() {
     try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; }
@@ -60,7 +58,7 @@
     </div>`;
   }
 
-  function Months({ year, setYear, picked, toggle, clear }) {
+  function Months({ year, setYear, picked, toggle, clear, balances, setBalance }) {
     const now = new Date();
     const last = Report.monthEnd(now.getFullYear(), now.getMonth());
     return html`
@@ -71,9 +69,10 @@
         <button onClick=${clear}>ניקוי בחירה</button>
       </div>
       <div className="months">
-        ${MONTHS.map((name, i) => {
-          const end = Report.monthEnd(year, i);
-          return html`<button key=${end} disabled=${end > last} aria-pressed=${picked.includes(end)} onClick=${() => toggle(end)}>${name}</button>`;
+        ${Array.from({ length: 12 }, (_, i) => {
+          const end = Report.monthEnd(year, i), on = picked.includes(end), earlier = Report.before(end, 36);
+          return html`<div key=${end}><button disabled=${end > last} aria-pressed=${on} onClick=${() => toggle(end)}>${end}</button>
+            ${on && html`<${Select} label="תאריך יתרות חודש קודם" value=${balances[end] ?? earlier[0]} onChange=${date => setBalance(end, date)} options=${earlier.map(date => [date, date])} />`}</div>`;
         })}
       </div>`;
   }
@@ -127,6 +126,8 @@
     const [byGroup, setByGroup] = useState(() => ({ ...saved.byGroup })); // group id -> { mainTableType, fileName }
     const [year, setYear] = useState(() => new Date().getFullYear()); // shown in the month grid
     const [picked, setPicked] = useState([]);
+    const [balances, setBalances] = useState({}); // month -> its previous balances date, when it is not the month before
+    const [removed, setRemoved] = useState([]);   // keys of reports taken off the list
     const [msg, setMsg] = useState({ text: "", warn: false });
     const say = (text, warn = false) => setMsg({ text, warn });
     const set = key => value => { setForm(f => ({ ...f, [key]: value })); say(""); };
@@ -282,11 +283,28 @@
     const own = byGroup[group] ?? {};
     const active = { ...form, group, mainTableType: own.mainTableType ?? "0" };
     const setOwn = key => value => { setByGroup(all => ({ ...all, [group]: { ...all[group], [key]: value } })); setDone({}); say(""); };
-    const jobs = Report.jobs(form, picked);
+    const all = Report.jobs(form, picked, balances);
+    const jobs = all.filter(job => !removed.includes(job.key));
+    const doneKey = job => `${group}/${job.key}/${job.prev}`;
     const chosen = groups.find(g => g.id === group);
     const exporting = jobs.some(j => j.format.id);
     const named = job => chosen ? Report.fileBase(chosen, job, own.fileName, picked.length > 1) : "";
-    const toggle = end => { setPicked(p => p.includes(end) ? p.filter(x => x !== end) : [...p, end]); say(""); };
+    const toggle = end => {
+      setPicked(p => p.includes(end) ? p.filter(x => x !== end) : [...p, end]);
+      setBalances(({ [end]: _, ...rest }) => rest);
+      say("");
+    };
+    const setBalance = (end, date) => { setBalances(b => ({ ...b, [end]: date })); say(""); };
+
+    // A month whose last report was taken off is no longer chosen
+    function remove(job) {
+      if (jobs.filter(j => j.to === job.to).length === 1) return toggle(job.to);
+      setRemoved(r => [...r, job.key]); say("");
+    }
+
+    // Choosing a month, a version or a file type again brings its reports back
+    const keys = all.map(job => job.key).join();
+    useEffect(() => setRemoved(r => r.filter(key => all.some(job => job.key === key))), [keys]);
 
     async function run(list, plain = false) {
       const bad = Report.problem(active, list.map(j => j.to));
@@ -309,8 +327,8 @@
         if (saving && job.format.id) {
           const key = Report.keyOf(url), label = `${named(job)} (${job.format.label})`;
           reports.push({ key, url, label });
-          pending.current.set(key, { done: `${group}/${job.key}`, base: named(job), label, ext: job.format.ext, folder: target });
-          setDone(d => ({ ...d, [`${group}/${job.key}`]: "" }));
+          pending.current.set(key, { done: doneKey(job), base: named(job), label, ext: job.format.ext, folder: target });
+          setDone(d => ({ ...d, [doneKey(job)]: "" }));
         }
       }
       if (urls.length) toExtension({ type: "open", id: crypto.randomUUID(), urls });
@@ -324,7 +342,7 @@
       <section>
         <h2>נתוני הדוח</h2>
         <div className="grid">
-          <${GroupPicker} groups=${groups} value=${active.group} onChange=${set("group")} />
+          <${GroupPicker} groups=${groups} value=${active.group} onChange=${id => { set("group")(id); setRemoved([]); }} />
           <${Select} label="פורמט דוח" value=${form.reportFormat} onChange=${set("reportFormat")} options=${[["new", "חדש"], ["old", "ישן"]]} />
           <${Select} label="טבלה ראשית לפי" value=${active.mainTableType} disabled=${!group} onChange=${setOwn("mainTableType")} options=${[["0", "סחיר/לא סחיר"], ["1", "בנקים"], ["2", "שם חשבון"]]} />
           <${Select} label="YTD תיקים סגורים" value=${form.showClosedPortfolios} onChange=${set("showClosedPortfolios")} options=${YES_NO} />
@@ -351,16 +369,17 @@
       </section>
       <section>
         <h2>חודשים לייצוא</h2>
-        <${Months} year=${year} setYear=${setYear} picked=${picked} toggle=${toggle} clear=${() => { setPicked([]); say(""); }} />
+        <${Months} year=${year} setYear=${setYear} picked=${picked} toggle=${toggle} clear=${() => { setPicked([]); setBalances({}); say(""); }} balances=${balances} setBalance=${setBalance} />
         ${jobs.length > 0 && html`<div className="scroll"><table>
-          <thead><tr><th>מתאריך</th><th>עד תאריך</th><th>יתרות חודש קודם</th><th>שמות</th><th>סוג</th><th>שם הקובץ</th><th></th></tr></thead>
+          <thead><tr><th></th><th>מתאריך</th><th>עד תאריך</th><th>יתרות חודש קודם</th><th>שמות</th><th>סוג</th><th>שם הקובץ</th><th></th></tr></thead>
           <tbody>${jobs.map(job => {
-            const d = Report.dates(form, job.to);
-            const saved = done[`${group}/${job.key}`];
-            return html`<tr key=${job.key}><td>${show(d.from)}</td><td>${show(d.to)}</td><td>${show(d.prev)}</td><td>${job.hide === "1" ? "מוסתרים" : "מוצגים"}</td><td>${job.format.label}</td>
+            const saved = done[doneKey(job)];
+            return html`<tr key=${job.key}><td><button className="remove" disabled=${busy} title="הסרה מהרשימה" aria-label=${`הסרה מהרשימה: ${job.to}, ${job.hide === "1" ? "שמות מוסתרים" : "עם שמות"}, ${job.format.label}`} onClick=${() => remove(job)}>✕</button></td>
+              <td>${Report.fromDate(form, job.to) || "חסר"}</td><td>${job.to}</td><td>${job.prev}</td><td>${job.hide === "1" ? "מוסתרים" : "מוצגים"}</td><td>${job.format.label}</td>
               <td><bdi>${saved ? "נשמר: " + saved.replace(/\.\w+$/, "") : named(job)}</bdi></td>
               <td><button onClick=${() => run([job])}>ייצוא הדוח הזה</button></td></tr>`;
           })}</tbody></table></div>`}
+        ${removed.length > 0 && html`<p className="note">הוסרו מהרשימה: ${removed.length}. <button onClick=${() => setRemoved([])}>החזרה לרשימה</button></p>`}
         <div className="row gap"><button className="primary" disabled=${busy} onClick=${() => run(jobs)}>
           ${jobs.length > 1 ? `ייצוא ${jobs.length} דוחות במקביל` : "ייצוא"}</button>
           ${!extension && exporting && html`<button onClick=${() => run(jobs, true)}>הורדה רגילה, בלי תוסף</button>`}</div>

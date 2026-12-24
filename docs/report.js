@@ -14,11 +14,14 @@ const Report = (() => {
     return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
   }
 
-  function dates(form, to) {
+  // The month ends before a given one, newest first
+  function before(to, count) {
     const [y, m] = to.split("-").map(Number);
-    const prev = monthEnd(y, m - 2);
-    const from = { year: monthEnd(y - 1, 11), month: prev, fixed: form.fixedDate }[form.fromMode];
-    return { from, to, prev };
+    return Array.from({ length: count }, (_, i) => monthEnd(y, m - 2 - i));
+  }
+
+  function fromDate(form, to) {
+    return { year: monthEnd(to.slice(0, 4) - 1, 11), month: before(to, 1)[0], fixed: form.fixedDate }[form.fromMode];
   }
 
   // "" shows the report without exporting it
@@ -28,18 +31,18 @@ const Report = (() => {
     { id: "", label: "הצגה בלבד", ext: "" },
   ];
 
-  // One report per month, per version (names shown or hidden) and per file type
-  function jobs(form, months) {
+  // One report per month, per version (names shown or hidden) and per file type.
+  // All the reports of a month share its previous balances date: the one chosen in balances, or the month before.
+  function jobs(form, months, balances) {
     const versions = [form.showNames && "0", form.hideNames && "1"].filter(Boolean);
     const formats = FORMATS.filter(f => form.formats.includes(f.id));
     return [...months].sort().flatMap(to => versions.flatMap(hide =>
-      formats.map(format => ({ to, hide, format, key: `${to}/${hide}/${format.id}` }))));
+      formats.map(format => ({ to, hide, format, prev: balances[to] ?? before(to, 1)[0], key: `${to}/${hide}/${format.id}` }))));
   }
 
-  function buildUrl(form, { to, hide, format }) {
-    const d = dates(form, to);
+  function buildUrl(form, { to, prev, hide, format }) {
     const params = [
-      ["rp:groupName", form.group], ["rp:from_date", d.from], ["rp:to_date", d.to], ["rp:prevMonthDate", d.prev],
+      ["rp:groupName", form.group], ["rp:from_date", fromDate(form, to)], ["rp:to_date", to], ["rp:prevMonthDate", prev],
       ...["qa", "showClosedPortfolios", "reportFormat", "mainTableType"].map(k => ["rp:" + k, form[k]]),
       ["rp:hideGroupNames", hide],
     ];
@@ -91,5 +94,5 @@ const Report = (() => {
       .sort((a, b) => a.name.localeCompare(b.name, "he"));
   }
 
-  return { REPORT: URL_BASE, DEFAULTS, monthEnd, dates, jobs, buildUrl, FILE_NAME, fileBase, keyOf, FORMATS, problem, cleanGroups };
+  return { REPORT: URL_BASE, DEFAULTS, monthEnd, before, fromDate, jobs, buildUrl, FILE_NAME, fileBase, keyOf, FORMATS, problem, cleanGroups };
 })();

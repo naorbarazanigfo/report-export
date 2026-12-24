@@ -14,7 +14,10 @@ button.primary { background:var(--accent); border-color:var(--accent); color:#ff
 button:disabled { opacity:.45; cursor:default; }
 :focus-visible { outline:3px solid #7cc4b5; outline-offset:1px; }
 .row { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
-.months { display:grid; grid-template-columns:repeat(auto-fill,minmax(100px,1fr)); gap:8px; margin:12px 0; }
+.months { display:grid; grid-template-columns:repeat(auto-fill,minmax(165px,1fr)); gap:8px; align-items:start; margin:12px 0; }
+.months button { width:100%; }
+.months label { margin-top:6px; }
+.remove { padding:4px 10px; color:var(--warn); }
 .months button[aria-pressed=true] { background:var(--accent); border-color:var(--accent); color:#fff; }
 .scroll { overflow-x:auto; }
 table { width:100%; border-collapse:collapse; }
